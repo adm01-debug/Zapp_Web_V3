@@ -46,7 +46,7 @@ ZAPP-WEB (Pronto Talk Suite) é uma plataforma completa de atendimento ao client
 
 | Camada | Tecnologia |
 |--------|-----------|
-| **Frontend** | React 18, TypeScript 5, Vite 5 |
+| **Frontend** | React 18, TypeScript 5, Vite 6 |
 | **Estilização** | TailwindCSS 3, shadcn/ui, Framer Motion |
 | **Estado** | TanStack React Query, Context API |
 | **Backend** | Supabase (Auth, Database, Storage, Edge Functions, Realtime) |

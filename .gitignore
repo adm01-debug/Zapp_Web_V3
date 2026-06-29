@@ -154,3 +154,18 @@ supabase/.temp/
 # Playwright auth state
 e2e/.auth/
 playwright-report-e2e/
+
+# --- Higiene de produção (artefatos de auditoria/build não versionados) ---
+.dist-backups/
+tmp/
+audit.js
+audit.mjs
+audit.json
+outdated.txt
+full_audit_report.txt
+mock_data.sql
+generate_mock_data.py
+package-lock.json
+coverage/
+playwright-report/
+test-results/

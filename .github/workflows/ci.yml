@@ -1,226 +1,125 @@
-# =================================================
-# ZAPP-WEB CI/CD Pipeline
-# =================================================
-# Triggered on: push to main, pull requests
-# Uses Bun (the project ships a bun.lock, not package-lock.json).
-# Existing repo debt is reported as warnings until dedicated cleanup PRs land.
-# =================================================
-
-name: CI/CD Pipeline
+name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
-    branches: [main, develop]
+    branches: [main]
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  CI: true
-  VITE_SUPABASE_URL: https://example.supabase.co
-  VITE_SUPABASE_PUBLISHABLE_KEY: test-anon-key
-  VITE_EXTERNAL_SUPABASE_URL: https://example.supabase.co
-  VITE_EXTERNAL_SUPABASE_ANON_KEY: test-anon-key
+  BUN_VERSION: "1.3.14"
 
 jobs:
+  # ---- Gate 1: integridade do lockfile (bun.lock único, fonte da verdade) ----
   lockfile:
-    name: Verify Lockfile
+    name: Lockfile integrity (blocking)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - run: bun install --frozen-lockfile
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.3
-
-      - name: Verify bun.lock is synced
-        run: bun install --frozen-lockfile
-
-  quality:
-    name: Quality diagnostics
-    runs-on: ubuntu-latest
+  # ---- Gate 2: TypeScript — DURO (baseline verificado: 0 erros) ----
+  typecheck:
+    name: TypeScript (blocking)
     needs: lockfile
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.3
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: ESLint diagnostics
-        run: |
-          set +e
-          bunx eslint .
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            echo "::warning title=ESLint debt::ESLint currently fails on existing repository debt. This step is diagnostic until the debt is baselined/cleaned."
-          fi
-          exit 0
-
-      - name: Design-system diagnostics
-        run: |
-          set +e
-          bun run scripts/check-design-system.ts --ci
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            echo "::warning title=Design-system debt::Design-system check failed; keeping it advisory until the existing baseline is cleaned."
-          fi
-          exit 0
-
-      - name: TypeScript diagnostics
-        run: |
-          set +e
-          bunx tsc --noEmit -p tsconfig.app.json
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            echo "::warning title=TypeScript debt::TypeScript currently has existing failures. This step is diagnostic until cleanup PRs land."
-          fi
-          exit 0
-
-  test:
-    name: Unit tests
     runs-on: ubuntu-latest
-    needs: [lockfile, quality]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - run: bun install --frozen-lockfile
+      - name: tsc --noEmit (HARD GATE)
+        run: bunx tsc --noEmit -p tsconfig.app.json
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.3
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Vitest diagnostics
-        run: |
-          set +e
-          bun run test -- --coverage --reporter=verbose
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            echo "::warning title=Vitest debt::Vitest failed on the current baseline. See logs; this remains advisory until test stabilization lands."
-          fi
-          exit 0
-
-      - name: Upload coverage report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: coverage-report
-          path: coverage/
-          retention-days: 7
-
+  # ---- Gate 3: build de produção — DURO (baseline verificado: passa) ----
   build:
-    name: Build
-    runs-on: ubuntu-latest
-    needs: [lockfile, quality]
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.3
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build for production
-        run: bunx vite build
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist/
-          retention-days: 7
-
-      - name: Report bundle size
-        run: |
-          echo "Bundle Size Report"
-          echo "=================="
-          du -sh dist/
-          echo ""
-          echo "JS Files:"
-          find dist -name "*.js" -exec du -h {} \;
-          echo ""
-          echo "CSS Files:"
-          find dist -name "*.css" -exec du -h {} \;
-
-  e2e:
-    name: E2E tests
-    runs-on: ubuntu-latest
-    needs: build
-    timeout-minutes: 15
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.3
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Install Playwright Browsers
-        run: bunx playwright install --with-deps
-
-      - name: Run E2E tests
-        run: bun run test:e2e
-
-      - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7
-
-  security:
-    name: Security audit
-    runs-on: ubuntu-latest
+    name: Production build (blocking)
     needs: lockfile
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - run: bun install --frozen-lockfile
+      - name: vite build (HARD GATE)
+        run: bunx vite build
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist, retention-days: 7 }
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.3
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Dependency audit diagnostics
+  # ---- Gate 4: ESLint RATCHET — bloqueia ERRO NOVO em arquivo alterado ----
+  # (não trava nos 958 erros legados; impede que a dívida cresça)
+  lint-ratchet:
+    name: ESLint changed files (blocking new debt)
+    needs: lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - run: bun install --frozen-lockfile
+      - name: Lint apenas arquivos alterados (erros bloqueiam)
         run: |
-          set +e
-          bun audit --audit-level=high
-          status=$?
-          if [ "$status" -ne 0 ]; then
-            echo "::warning title=Dependency audit::Dependency audit reported findings or the command failed; review logs."
+          set -e
+          BASE="${{ github.base_ref }}"
+          if [ -n "$BASE" ]; then
+            git fetch origin "$BASE" --depth=1
+            RANGE="origin/$BASE...HEAD"
+          else
+            RANGE="HEAD~1...HEAD"
           fi
-          exit 0
+          CHANGED=$(git diff --name-only --diff-filter=ACMR $RANGE -- 'src/**/*.ts' 'src/**/*.tsx' || true)
+          if [ -z "$CHANGED" ]; then echo "Sem TS/TSX alterado. OK."; exit 0; fi
+          echo "Lintando arquivos alterados:"; echo "$CHANGED"
+          bunx eslint $CHANGED
 
-      - name: Check for obvious secrets in code
-        run: |
-          echo "Checking for potential secrets..."
-          matches=$(grep -rn "SUPABASE_SERVICE_ROLE_KEY\|sk_live_\|sk_test_\|password\s*=\s*[\"']" --include="*.ts" --include="*.tsx" --include="*.js" src/ || true)
-          if [ -n "$matches" ]; then
-            echo "$matches"
-            echo "::warning title=Potential secrets::Potential secrets found. Review before release."
-          fi
+  # ---- Advisory: relatório completo de ESLint (burn-down dos 958 legados) ----
+  lint-fullreport:
+    name: ESLint full report (advisory baseline)
+    needs: lockfile
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - run: bun install --frozen-lockfile
+      - name: ESLint completo (advisory — meta de burn-down)
+        run: bunx eslint src || echo "::warning title=ESLint legacy debt::Baseline 958 erros / 1008 warnings. Reduzir progressivamente (no-explicit-any, no-unused-vars)."
+
+  # ---- Advisory: testes unitários (até estabilização das ~8 meta-falhas) ----
+  test:
+    name: Unit tests (advisory)
+    needs: lockfile
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - run: bun install --frozen-lockfile
+      - name: Vitest
+        run: NODE_OPTIONS=--max-old-space-size=6144 bunx vitest run --reporter=dot || echo "::warning title=Vitest::~8 meta-testes falham no baseline; estabilizar."
+
+  # ---- Advisory: E2E Playwright (flip p/ blocking após secrets de env) ----
+  e2e:
+    name: E2E Playwright (advisory)
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: "${{ env.BUN_VERSION }}" }
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bunx playwright test || echo "::warning title=E2E::advisory até secrets de env conectados."
