@@ -11,6 +11,10 @@ const mockToastSuccess = vi.hoisted(() => vi.fn());
 const mockToastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { success: mockToastSuccess, error: mockToastError } }));
 
+vi.mock('@/features/auth', () => ({
+  useAuth: vi.fn(() => ({ user: { id: 'test-user-id' }, profile: null })),
+}));
+
 import { useCampaigns } from '@/hooks/useCampaigns';
 
 function createWrapper() {
@@ -26,7 +30,9 @@ const mockCampaigns = [
 ];
 
 /** Chain base para update/delete com select.maybeSingle (impl real do hook). */
-function updateChain(resolveValue: { data: unknown; error: unknown } | Promise<{ data: unknown; error: unknown }>) {
+function updateChain(
+  resolveValue: { data: unknown; error: unknown } | Promise<{ data: unknown; error: unknown }>
+) {
   return {
     eq: vi.fn().mockReturnValue({
       select: vi.fn().mockReturnValue({ maybeSingle: vi.fn().mockResolvedValue(resolveValue) }),
@@ -46,7 +52,9 @@ describe('useCampaigns', () => {
           single: vi.fn().mockResolvedValue({ data: { id: 'c3', name: 'New' }, error: null }),
         }),
       }),
-      update: vi.fn().mockReturnValue(updateChain({ data: { id: 'c1', status: 'sending' }, error: null })),
+      update: vi
+        .fn()
+        .mockReturnValue(updateChain({ data: { id: 'c1', status: 'sending' }, error: null })),
       delete: vi.fn().mockReturnValue({
         eq: vi.fn().mockResolvedValue({ error: null }),
       }),
@@ -118,9 +126,14 @@ describe('useCampaigns', () => {
           single: vi.fn().mockResolvedValue({ data: null, error: null }),
         }),
       }),
-      update: vi.fn().mockReturnValue(
-        updateChain({ data: null, error: { message: 'new row violates row-level security policy' } })
-      ),
+      update: vi
+        .fn()
+        .mockReturnValue(
+          updateChain({
+            data: null,
+            error: { message: 'new row violates row-level security policy' },
+          })
+        ),
       delete: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
     });
     const { result } = renderHook(() => useCampaigns(), { wrapper: createWrapper() });
@@ -144,7 +157,9 @@ describe('useCampaigns', () => {
       }),
       update: vi.fn().mockReturnValue(updateChain({ data: null, error: null })),
       delete: vi.fn().mockReturnValue({
-        eq: vi.fn().mockResolvedValue({ error: { message: 'permission denied for table campaigns' } }),
+        eq: vi
+          .fn()
+          .mockResolvedValue({ error: { message: 'permission denied for table campaigns' } }),
       }),
     });
     const { result } = renderHook(() => useCampaigns(), { wrapper: createWrapper() });

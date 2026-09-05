@@ -70,7 +70,10 @@ export function extractSessionIdFromToken(token: string | null | undefined): str
   try {
     const [, payload] = token.split('.');
     if (!payload) return null;
-    const padded = payload.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payload.length / 4) * 4, '=');
+    const padded = payload
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(payload.length / 4) * 4, '=');
     const claims = JSON.parse(atob(padded)) as { session_id?: unknown };
     return typeof claims.session_id === 'string' ? claims.session_id : null;
   } catch {
@@ -495,10 +498,15 @@ export function useDeviceDetectionManagement() {
   const removeDevice = useCallback(
     async (deviceId: string) => {
       try {
-        await supabase
+        const { error: sessionUpdateErr } = await supabase
           .from('user_sessions')
           .update({ is_active: false, ended_at: new Date().toISOString() })
           .eq('device_id', deviceId);
+        if (sessionUpdateErr)
+          deviceDetectionLog.warn(
+            'Error deactivating user sessions for device:',
+            sessionUpdateErr.message
+          );
 
         const { error } = await supabase.from('user_devices').delete().eq('id', deviceId);
 

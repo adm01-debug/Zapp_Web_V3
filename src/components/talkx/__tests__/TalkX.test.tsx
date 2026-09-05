@@ -42,6 +42,10 @@ vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
+vi.mock('@/features/auth', () => ({
+  useAuth: vi.fn(() => ({ user: { id: 'test-user-id' }, profile: null })),
+}));
+
 import { useTalkX } from '@/hooks/useTalkX';
 
 function createWrapper() {
@@ -154,10 +158,11 @@ describe('Talk X — Personalization Engine', () => {
   });
 
   it('handles multiple variables in same template', () => {
-    const result = personalize(
-      '{{saudacao}}, {{apelido}}! Aqui é da {{empresa}}.',
-      { name: 'Carlos Souza', nickname: 'Carlão', company: 'TechCorp' }
-    );
+    const result = personalize('{{saudacao}}, {{apelido}}! Aqui é da {{empresa}}.', {
+      name: 'Carlos Souza',
+      nickname: 'Carlão',
+      company: 'TechCorp',
+    });
     expect(result).toBe('Bom dia, Carlão! Aqui é da TechCorp.');
   });
 

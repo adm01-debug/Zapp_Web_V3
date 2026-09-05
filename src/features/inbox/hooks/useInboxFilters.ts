@@ -42,7 +42,6 @@ import {
   pushLocalOnlyPresets,
 } from './inboxPresetsSync';
 
-
 const log = getLogger('useInboxFilters');
 
 interface UseInboxFiltersProps {
@@ -109,9 +108,7 @@ export function useInboxFilters({
     permissions,
   } = usePermissions();
   const [departmentAgentIds, setDepartmentAgentIds] = useState<string[]>([]);
-  const [selectedQueueId, setSelectedQueueId] = useState<string | null>(
-    initialPersisted.queueId
-  );
+  const [selectedQueueId, setSelectedQueueId] = useState<string | null>(initialPersisted.queueId);
   const [selectedContactType, setSelectedContactType] = useState<string | null>(
     initialPersisted.contactType
   );
@@ -121,7 +118,6 @@ export function useInboxFilters({
   const [failureCategoryFilter, setFailureCategoryFilter] = useState<FailureCategory | 'all'>(
     initialPersisted.failureCategory ?? 'all'
   );
-
 
   const {
     filters: urlFilters,
@@ -137,7 +133,7 @@ export function useInboxFilters({
   // dispara novamente → warnings repetidos.
   // Solução: usar valores booleanos estáveis como deps (não a função) + memoizá-los.
   const canSeeDept = hasPermission('inbox.view_department');
-  const canSeeAll  = hasPermission('inbox.view_all');
+  const canSeeAll = hasPermission('inbox.view_all');
 
   // Security: Enforce permissions on scope and showAll
   useEffect(() => {
@@ -166,7 +162,7 @@ export function useInboxFilters({
     } else if (scope === 'all' && !canSeeAll) {
       setScope(canSeeDept ? 'department' : 'mine');
     }
-  // Usar booleans como deps (não a fn hasPermission) para evitar loop de re-execução
+    // Usar booleans como deps (não a fn hasPermission) para evitar loop de re-execução
   }, [permissionsLoading, canSeeDept, canSeeAll, scope, showAll]);
 
   // Reset enforcement tracker quando permissões realmente mudam (e.g. role switch)
@@ -218,7 +214,6 @@ export function useInboxFilters({
       window.history.replaceState(null, '', `?${params.toString()}${window.location.hash}`);
     }
   }, [archivedTab, mainTab, subTab, selectedContactType, selectedQueueId]);
-
 
   const handleContactTypeChange = useCallback((value: string | null) => {
     setSelectedContactType(value);
@@ -295,6 +290,7 @@ export function useInboxFilters({
   // Load custom scopes (separate key from useInboxDataQueries to avoid partial-result collision)
   const { data: customScopes = [] } = useQuery({
     queryKey: ['inbox-custom-scopes-full'],
+    enabled: !!user,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('inbox_custom_scopes')
@@ -309,6 +305,7 @@ export function useInboxFilters({
   // Load full contact_tags mapping (separate key from useInboxDataQueries which is conversation-scoped)
   const { data: contactTagsMap = {} } = useQuery({
     queryKey: ['contact-tags-map-full'],
+    enabled: !!user,
     queryFn: async () => {
       const { data, error } = await supabase.from('contact_tags').select('contact_id, tag_id');
       if (error) throw error;
@@ -373,7 +370,6 @@ export function useInboxFilters({
     showOnlyRetrying,
     failureCategoryFilter,
   ]);
-
 
   const setFilters = useCallback(
     (newFilters: InboxFiltersState) => {
@@ -500,8 +496,14 @@ export function useInboxFilters({
     if (subTab === 'waiting' && inboxTabCounts.waiting === 0 && inboxTabCounts.attending > 0) {
       setSubTab('attending');
     }
-  }, [mainTab, subTab, conversations.length, archivedTab, inboxTabCounts.attending, inboxTabCounts.waiting]);
-
+  }, [
+    mainTab,
+    subTab,
+    conversations.length,
+    archivedTab,
+    inboxTabCounts.attending,
+    inboxTabCounts.waiting,
+  ]);
 
   const filteredConversations = useMemo(
     () => applyInboxFilters(pipelineOptions),
@@ -732,7 +734,6 @@ export function useInboxFilters({
       failureCategoryFilter,
     ]
   );
-
 
   return {
     presets,

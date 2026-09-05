@@ -25,6 +25,7 @@ interface AIChatScrollerContextValue {
 
 const AIChatScrollerContext = createContext<AIChatScrollerContextValue | null>(null);
 
+// eslint-disable-next-line react-refresh/only-export-components -- hook, não componente
 export function useAIChatScrollerContext(): AIChatScrollerContextValue {
   const ctx = useContext(AIChatScrollerContext);
   if (!ctx) throw new Error('useAIChatScrollerContext must be inside <AIChatScroller>');
@@ -47,11 +48,7 @@ export interface AIChatScrollerProps {
  * </AIChatScroller>
  * ```
  */
-export function AIChatScroller({
-  children,
-  className,
-  contentClassName,
-}: AIChatScrollerProps) {
+export function AIChatScroller({ children, className, contentClassName }: AIChatScrollerProps) {
   const { contentRef, scrollRef, scrollToBottom, isAtBottom } = useStickToBottom();
 
   return (
@@ -59,16 +56,10 @@ export function AIChatScroller({
       {/* scrollRef: container externo com overflow-y-auto */}
       <div
         ref={scrollRef}
-        className={cn(
-          'scrollbar-none min-h-0 flex-1 overflow-y-auto',
-          className
-        )}
+        className={cn('scrollbar-none min-h-0 flex-1 overflow-y-auto', className)}
       >
         {/* contentRef: div interno que cresce com as mensagens */}
-        <div
-          ref={contentRef}
-          className={cn('flex flex-col gap-3 px-4 py-4', contentClassName)}
-        >
+        <div ref={contentRef} className={cn('flex flex-col gap-3 px-4 py-4', contentClassName)}>
           {children}
         </div>
       </div>

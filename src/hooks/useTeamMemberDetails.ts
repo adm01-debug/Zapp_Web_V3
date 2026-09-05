@@ -23,19 +23,19 @@ const PROFILE_FIELDS =
 
 export function useTeamMemberDetails(
   conversation: TeamConversation,
-  currentProfileId: string | null,
+  currentProfileId: string | null
 ) {
   const otherMemberId = useMemo(
     () =>
       conversation.type === 'direct'
         ? (conversation.members?.find((m) => m.profile_id !== currentProfileId)?.profile_id ?? null)
         : null,
-    [conversation, currentProfileId],
+    [conversation, currentProfileId]
   );
 
   const memberIds = useMemo(
     () => conversation.members?.map((m) => m.profile_id) ?? [],
-    [conversation.members],
+    [conversation.members]
   );
 
   const { data: memberProfile, isLoading } = useQuery({
@@ -52,12 +52,12 @@ export function useTeamMemberDetails(
       }
       return null;
     },
-    enabled: conversation.type === 'direct' && !!otherMemberId,
+    enabled: !!currentProfileId && conversation.type === 'direct' && !!otherMemberId,
   });
 
   const { data: groupMembers = [] } = useQuery({
     queryKey: queryKeys.teamChat.groupMembers(
-      `${conversation.id}-${conversation.type}-${conversation.department_id}-${memberIds.join(',')}`,
+      `${conversation.id}-${conversation.type}-${conversation.department_id}-${memberIds.join(',')}`
     ),
     queryFn: async () => {
       if (conversation.type === 'department' && conversation.department_id) {
@@ -78,8 +78,9 @@ export function useTeamMemberDetails(
       return (data || []) as MemberProfile[];
     },
     enabled:
-      (conversation.type === 'group' && memberIds.length > 0) ||
-      (conversation.type === 'department' && !!conversation.department_id),
+      !!currentProfileId &&
+      ((conversation.type === 'group' && memberIds.length > 0) ||
+        (conversation.type === 'department' && !!conversation.department_id)),
   });
 
   return { memberProfile: memberProfile ?? null, isLoading, groupMembers };

@@ -104,9 +104,10 @@ export function MessageHoverToolbar({
           log.warn('WhatsApp API delete failed, marking locally only');
         }
       }
-      await dbFrom('messages')
+      const { error: deleteHoverErr } = await dbFrom('messages')
         .update({ is_deleted: true, content: '[Mensagem apagada]' })
         .eq('id', message.id);
+      if (deleteHoverErr) throw deleteHoverErr;
       toast.success(externalId ? 'Mensagem deletada para todos' : 'Mensagem removida');
       onMessageDeleted(message.id);
     } catch {
@@ -169,7 +170,12 @@ export function MessageHoverToolbar({
         <ToolbarButton onClick={() => onForward(message)} title="Encaminhar">
           <Forward className="h-3.5 w-3.5" />
         </ToolbarButton>
-        <ToolbarButton onClick={() => { if (message.content) onCopy(message.content); }} title="Copiar">
+        <ToolbarButton
+          onClick={() => {
+            if (message.content) onCopy(message.content);
+          }}
+          title="Copiar"
+        >
           <Copy className="h-3.5 w-3.5" />
         </ToolbarButton>
         {message.type === 'text' && (
@@ -188,7 +194,8 @@ export function MessageHoverToolbar({
         {/* ⋮ Unified menu — all actions in one place */}
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
-            <button type="button"
+            <button
+              type="button"
               className="p-2 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
               title="Mais opções"
               aria-label="Mais opções"
@@ -274,7 +281,11 @@ export function MessageHoverToolbar({
                       <DropdownMenuItem
                         className="cursor-pointer"
                         onClick={() =>
-                          messageActions.report(message.id, 'outro', window.prompt('Descreva o motivo:') ?? '')
+                          messageActions.report(
+                            message.id,
+                            'outro',
+                            window.prompt('Descreva o motivo:') ?? ''
+                          )
                         }
                       >
                         Outro…
@@ -350,7 +361,8 @@ function ToolbarButton({
   children: React.ReactNode;
 }) {
   return (
-    <button type="button"
+    <button
+      type="button"
       onClick={onClick}
       title={title}
       className="p-2 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"

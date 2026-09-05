@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/schema';
 import { queryKeys } from '@/services/api/queryKeys';
 import { toast } from 'sonner';
+import { useAuth } from '@/features/auth';
 
 // DASHBOARD-08 — UI admin para zapp.notification_channels_config / zapp.notification_templates.
 //
@@ -16,7 +17,8 @@ import { toast } from 'sonner';
 //     salvar config aqui não dispara nada.
 
 /** Row tipada via types.ts — tabelas físicas em zapp (public só expõe Views). */
-export type NotificationChannelConfig = Database['zapp']['Tables']['notification_channels_config']['Row'];
+export type NotificationChannelConfig =
+  Database['zapp']['Tables']['notification_channels_config']['Row'];
 export type NotificationTemplate = Database['zapp']['Tables']['notification_templates']['Row'];
 
 export interface NotificationChannelInput {
@@ -43,10 +45,12 @@ const TEMPLATES_KEY = queryKeys.adminOps.notificationTemplates();
 
 /** CRUD de canais de notificação + templates (zapp.notification_channels_config / zapp.notification_templates). */
 export function useNotificationChannels() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const channelsQuery = useQuery({
     queryKey: CHANNELS_KEY,
+    enabled: !!user,
     queryFn: async (): Promise<NotificationChannelConfig[]> => {
       const { data, error } = await supabase
         .from('notification_channels_config')
@@ -60,6 +64,7 @@ export function useNotificationChannels() {
 
   const templatesQuery = useQuery({
     queryKey: TEMPLATES_KEY,
+    enabled: !!user,
     queryFn: async (): Promise<NotificationTemplate[]> => {
       const { data, error } = await supabase
         .from('notification_templates')
@@ -90,16 +95,17 @@ export function useNotificationChannels() {
         ...(input.config !== undefined ? { config: input.config ?? {} } : {}),
         updated_at: new Date().toISOString(),
       };
-      const { error } = input.id != null
-        ? await supabase.from('notification_channels_config').update(payload).eq('id', input.id)
-        : await supabase.from('notification_channels_config').insert({
-            channel_name: input.channel_name,
-            enabled: input.enabled,
-            ...(input.min_severity ? { min_severity: input.min_severity } : {}),
-            ...(input.config !== undefined ? { config: input.config ?? {} } : {}),
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          });
+      const { error } =
+        input.id != null
+          ? await supabase.from('notification_channels_config').update(payload).eq('id', input.id)
+          : await supabase.from('notification_channels_config').insert({
+              channel_name: input.channel_name,
+              enabled: input.enabled,
+              ...(input.min_severity ? { min_severity: input.min_severity } : {}),
+              ...(input.config !== undefined ? { config: input.config ?? {} } : {}),
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            });
       if (error) throw error;
     },
     onSuccess: () => {

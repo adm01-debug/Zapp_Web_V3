@@ -57,22 +57,54 @@ function bridgeFrom(table: string) {
     order: () => queryBuilder,
     limit: () => queryBuilder,
     offset: () => queryBuilder,
-    update: (data: unknown) => { queryBuilder._pending = mockFetch(`${FAKE_URL}${table}`, { method: 'PATCH', body: JSON.stringify(data), headers: FAKE_HEADERS }); return queryBuilder; },
-    match: (q: unknown) => { queryBuilder._pending = mockFetch(`${FAKE_URL}${table}`, { method: 'PATCH', body: JSON.stringify({ match: q }), headers: FAKE_HEADERS }); return queryBuilder; },
+    update: (data: unknown) => {
+      queryBuilder._pending = mockFetch(`${FAKE_URL}${table}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+        headers: FAKE_HEADERS,
+      });
+      return queryBuilder;
+    },
+    match: (q: unknown) => {
+      queryBuilder._pending = mockFetch(`${FAKE_URL}${table}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ match: q }),
+        headers: FAKE_HEADERS,
+      });
+      return queryBuilder;
+    },
     _pending: undefined as Promise<Response> | undefined,
     then: (resolve: (value: unknown) => void) => {
-      const promise = queryBuilder._pending ?? mockFetch(`${FAKE_URL}${table}`, { method: 'GET', body: undefined, headers: FAKE_HEADERS });
+      const promise =
+        queryBuilder._pending ??
+        mockFetch(`${FAKE_URL}${table}`, { method: 'GET', body: undefined, headers: FAKE_HEADERS });
       return promise.then(async (res: Response) => {
         const text = await res.text();
         const ok = res.ok;
         const status = res.status;
         try {
           const parsed = JSON.parse(text);
-          if (!ok) return resolve({ data: null, error: { message: parsed.error || `HTTP ${status}`, code: '', details: '', hint: '' } });
-          if (parsed.error) return resolve({ data: null, error: { message: parsed.error, code: '', details: '', hint: '' } });
+          if (!ok)
+            return resolve({
+              data: null,
+              error: { message: parsed.error || `HTTP ${status}`, code: '', details: '', hint: '' },
+            });
+          if (parsed.error)
+            return resolve({
+              data: null,
+              error: { message: parsed.error, code: '', details: '', hint: '' },
+            });
           return resolve({ data: parsed.data ?? parsed, error: null });
+        } catch {
+          return resolve(
+            !ok || text
+              ? {
+                  data: null,
+                  error: { message: text || `HTTP ${status}`, code: '', details: '', hint: '' },
+                }
+              : { data: null, error: null }
+          );
         }
-        catch { return resolve(!ok || text ? { data: null, error: { message: text || `HTTP ${status}`, code: '', details: '', hint: '' } } : { data: null, error: null }); }
       });
     },
   };
@@ -87,18 +119,36 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     auth: { getSession: mockGetSession },
     rpc: (name: string, params?: unknown) => {
-      const promise = mockFetch(`${FAKE_URL}rpc/${name}`, { method: 'POST', body: JSON.stringify(params), headers: FAKE_HEADERS });
+      const promise = mockFetch(`${FAKE_URL}rpc/${name}`, {
+        method: 'POST',
+        body: JSON.stringify(params),
+        headers: FAKE_HEADERS,
+      });
       return promise.then(async (res: Response) => {
         const text = await res.text();
         const ok = res.ok;
         const status = res.status;
         try {
           const parsed = JSON.parse(text);
-          if (!ok) return { data: null, error: { message: parsed.error || `HTTP ${status}`, code: '', details: '', hint: '' } };
-          if (parsed.error) return { data: null, error: { message: parsed.error, code: '', details: '', hint: '' } };
+          if (!ok)
+            return {
+              data: null,
+              error: { message: parsed.error || `HTTP ${status}`, code: '', details: '', hint: '' },
+            };
+          if (parsed.error)
+            return {
+              data: null,
+              error: { message: parsed.error, code: '', details: '', hint: '' },
+            };
           return { data: parsed.data ?? parsed, error: null };
+        } catch {
+          return !ok || text
+            ? {
+                data: null,
+                error: { message: text || `HTTP ${status}`, code: '', details: '', hint: '' },
+              }
+            : { data: null, error: null };
         }
-        catch { return !ok || text ? { data: null, error: { message: text || `HTTP ${status}`, code: '', details: '', hint: '' } } : { data: null, error: null }; }
       });
     },
     from: bridgeFrom,
@@ -115,7 +165,6 @@ vi.mock('@/lib/correlationId', () => ({
 vi.mock('@/lib/logger', () => ({
   getLogger: () => ({ warn: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
-
 
 // Import AFTER mocks are in place
 import { evoApi } from '../proxy';
@@ -160,8 +209,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   mockFetch.mockReset();
   mockGetSession.mockReset();
-  // Reset the cached session between tests by accessing internal state
-  (evoApi as unknown as { cachedSession: null }).cachedSession = null;
 });
 
 afterEach(() => {
@@ -201,7 +248,11 @@ describe('call() — happy path', () => {
     expect(result.data).toBeNull();
   });
 
-  it.skip('sends schema: evo_api in the request body', async () => {});
+  it.skip('sends schema: evo_api in the request body', async () => {
+    // SUPERSEDED: proxy consolidado (2026-08) — não usa mais edge function HTTP.
+    // O schema 'zapp' fica configurado no cliente Supabase (db.schema); 'evo_api'
+    // nunca foi campo do corpo da requisição na arquitetura atual.
+  });
 });
 
 // ── 2. Transient schema errors → retry ────────────────────────────────────────

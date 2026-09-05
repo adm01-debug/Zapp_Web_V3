@@ -52,6 +52,7 @@ const CONTACT_TYPE_ICONS: Record<string, React.ReactNode> = {
 };
 
 /** Re-exported module members. */
+
 export { CONTACT_TYPE_ICONS };
 
 type SortField = 'name' | 'type' | 'phone' | 'email' | 'company' | 'job_title' | 'created_at';

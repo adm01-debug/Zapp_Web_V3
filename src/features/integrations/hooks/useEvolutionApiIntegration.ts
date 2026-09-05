@@ -127,7 +127,11 @@ export function useEvolutionApiIntegration() {
       // é transmitida — o teste valida a CONEXÃO da instância do servidor.
       let data: unknown;
       let error: unknown;
-      try { data = await listInstances(); } catch (err) { error = err; }
+      try {
+        data = await listInstances();
+      } catch (err) {
+        error = err;
+      }
       const responseTime = Date.now() - startTime;
       const isSuccess = !error;
       let errorMsg: string | null = null;
@@ -152,7 +156,7 @@ export function useEvolutionApiIntegration() {
 
       // Log the health check via RPC canônica (F3 ingest-port — evolution_health_logs vive em evo)
       if (creds.instance_name) {
-        await supabase.rpc('rpc_log_evolution_health', {
+        const { error: healthLogErr } = await supabase.rpc('rpc_log_evolution_health', {
           p_instance_name: creds.instance_name,
           p_status: isSuccess ? 'success' : 'failure',
           p_error_message: errorMsg ?? undefined,
@@ -160,6 +164,7 @@ export function useEvolutionApiIntegration() {
           p_online_instances: onlineCount,
           p_total_instances: totalCount,
         });
+        if (healthLogErr) console.warn('[evolution] rpc_log_evolution_health falhou', healthLogErr);
 
         // health_status/last_health_check NÃO são atualizados aqui: a view omite api_key
         // e o update via evo falhava (PGRST106). A edge fn save não aceita health fields.
@@ -173,12 +178,14 @@ export function useEvolutionApiIntegration() {
       toast.error(`Erro de conexão: ${errorMsg}`);
 
       if (creds.instance_name) {
-        await supabase.rpc('rpc_log_evolution_health', {
+        const { error: healthLogErr2 } = await supabase.rpc('rpc_log_evolution_health', {
           p_instance_name: creds.instance_name,
           p_status: 'failure',
           p_error_message: errorMsg ?? undefined,
           p_response_time_ms: Date.now() - startTime,
         });
+        if (healthLogErr2)
+          console.warn('[evolution] rpc_log_evolution_health falhou (catch path)', healthLogErr2);
         fetchData();
       }
       return false;
@@ -209,11 +216,11 @@ export function useEvolutionApiIntegration() {
     try {
       // Escrita via edge function (service_role) — a física está em evo; a view zapp não aceita api_key.
       const { data, error } = await evolutionCredentials<{ ok?: boolean; error?: string }>({
-          action: 'save',
-          instance_name: formData.instance_name,
-          api_url: normalizedUrl,
-          api_key: formData.api_key,
-          is_active: true,
+        action: 'save',
+        instance_name: formData.instance_name,
+        api_url: normalizedUrl,
+        api_key: formData.api_key,
+        is_active: true,
       });
       if (error) throw error;
       if (!data?.ok) throw new Error(data?.error ?? 'Falha ao salvar');
@@ -239,7 +246,10 @@ export function useEvolutionApiIntegration() {
       return;
 
     try {
-      const { data, error } = await evolutionCredentials<{ ok?: boolean; error?: string }>({ action: 'delete', id });
+      const { data, error } = await evolutionCredentials<{ ok?: boolean; error?: string }>({
+        action: 'delete',
+        id,
+      });
       if (error) throw error;
       if (!data?.ok) throw new Error(data?.error ?? 'Falha ao excluir');
       toast.success('Credenciais excluídas');

@@ -18,6 +18,7 @@ export function useCSATAutoConfig() {
 
   const { data: connections = [] } = useQuery({
     queryKey: queryKeys.adminOps.whatsappConnectionsCsat(),
+    enabled: !!profile?.id,
     queryFn: async () => {
       const { data } = await supabase.from('whatsapp_connections').select('id, name, status');
       return data || [];
@@ -26,12 +27,9 @@ export function useCSATAutoConfig() {
 
   const { data: config } = useQuery({
     queryKey: queryKeys.adminOps.csatAutoConfig(),
+    enabled: !!profile?.id,
     queryFn: async () => {
-      const { data } = await supabase
-        .from('csat_auto_config')
-        .select('*')
-        .limit(1)
-        .maybeSingle();
+      const { data } = await supabase.from('csat_auto_config').select('*').limit(1).maybeSingle();
       return data;
     },
   });
@@ -40,7 +38,7 @@ export function useCSATAutoConfig() {
   const [delayMinutes, setDelayMinutes] = useState(config?.delay_minutes ?? 5);
   const [template, setTemplate] = useState(
     config?.message_template ??
-      'Olá {name}! Como foi seu atendimento? Avalie de 1 a 5 ⭐\n\n1️⃣ Péssimo\n2️⃣ Ruim\n3️⃣ Regular\n4️⃣ Bom\n5️⃣ Excelente',
+      'Olá {name}! Como foi seu atendimento? Avalie de 1 a 5 ⭐\n\n1️⃣ Péssimo\n2️⃣ Ruim\n3️⃣ Regular\n4️⃣ Bom\n5️⃣ Excelente'
   );
   const [connectionId, setConnectionId] = useState(config?.whatsapp_connection_id ?? '');
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/features/auth';
 import { Plus, Trash2, Star, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,12 +24,13 @@ import { toast } from 'sonner';
  * Gmail conectada, no padrão dos demais painéis de SettingsView.
  */
 export function EmailSignaturesSettings() {
+  const { user } = useAuth();
   const { data: accounts = [] } = useQuery({
     queryKey: ['email-accounts-settings'],
+    enabled: !!user,
     queryFn: async () => {
-      const { data } = await safeClient.from<{ id: string; email: string }>(
-        'email_accounts',
-        (q) => q.select('id, email').eq('is_active', true).order('created_at')
+      const { data } = await safeClient.from<{ id: string; email: string }>('email_accounts', (q) =>
+        q.select('id, email').eq('is_active', true).order('created_at')
       );
       return data ?? [];
     },
@@ -177,7 +179,11 @@ export function EmailSignaturesSettings() {
               onClick={handleAdd}
               disabled={saving || !activeAccountId}
             >
-              {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+              {saving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
               Adicionar assinatura
             </Button>
           </div>

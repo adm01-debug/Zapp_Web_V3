@@ -76,7 +76,11 @@ function useMediaCrudManagement({ type }: UseMediaCrudParams): UseMediaCrudResul
   const categories = getCategoriesForType(type);
   const bucket = getBucket(type);
 
-  const { data: items = [], isLoading: loading, refetch: refetchQuery } = useQuery({
+  const {
+    data: items = [],
+    isLoading: loading,
+    refetch: refetchQuery,
+  } = useQuery({
     queryKey: MEDIA_LIBRARY_KEY(type),
     queryFn: async () => {
       const { data, error } = await supabase
@@ -164,7 +168,11 @@ function useMediaCrudManagement({ type }: UseMediaCrudParams): UseMediaCrudResul
   const deleteStorageFile = async (url: string | undefined) => {
     if (!url) return;
     const info = extractStoragePath(url, bucket);
-    if (info) await supabase.storage.from(info.bucket).remove([info.path]);
+    if (info) {
+      const { error: rmErr } = await supabase.storage.from(info.bucket).remove([info.path]);
+      if (rmErr)
+        log.warn('[deleteStorageFile] storage remove failed (file may already be gone)', rmErr);
+    }
   };
 
   /** Deletes all currently selected items from the database and their backing storage files in a single batch operation. */
@@ -479,9 +487,12 @@ function useMediaUploadManagement({
               type === 'audio_memes'
                 ? { audio_url: savedUrl, file_name: file.name }
                 : { image_url: savedUrl };
-            const { data: classifyData, error: classifyError } = await supabase.functions.invoke(fnName, {
-              body,
-            });
+            const { data: classifyData, error: classifyError } = await supabase.functions.invoke(
+              fnName,
+              {
+                body,
+              }
+            );
             if (classifyError) {
               log.warn('AI classification failed, using default category:', classifyError);
             } else if (classifyData?.category) {

@@ -26,6 +26,12 @@ vi.mock('@/integrations/supabase/client', () => ({
         upsertMock(table, payload, opts);
         return Promise.resolve({ error: null });
       },
+      select: vi.fn().mockReturnValue({
+        gte: vi.fn().mockReturnValue({
+          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+        order: vi.fn().mockResolvedValue({ data: [], error: null }),
+      }),
     }),
   },
 }));
@@ -39,6 +45,10 @@ vi.mock('@/lib/supabaseHelpers', () => ({
     },
     delete: () => ({ in: () => Promise.resolve({ error: null }) }),
   }),
+}));
+
+vi.mock('@/features/auth', () => ({
+  useAuth: vi.fn(() => ({ user: { id: 'test-user-id' }, profile: null })),
 }));
 
 import { useCSAT } from '@/hooks/useCSAT';
@@ -167,12 +177,8 @@ describe('useBulkActions — archive (builder dinamico sem as never)', () => {
 
   it('7. action archive envia status archived + updated_at ISO', async () => {
     const { result } = renderHook(
-      () =>
-        useBulkActions(
-          [{ id: 'i-1' }, { id: 'i-2' }],
-          { tableName: 'campaign_contacts' },
-        ),
-      { wrapper },
+      () => useBulkActions([{ id: 'i-1' }, { id: 'i-2' }], { tableName: 'campaign_contacts' }),
+      { wrapper }
     );
     await act(async () => {
       const archive = result.current.availableActions.find((a) => a.id === 'archive');
@@ -186,10 +192,9 @@ describe('useBulkActions — archive (builder dinamico sem as never)', () => {
   });
 
   it('8. action delete usa o builder delete (sem update)', async () => {
-    const { result } = renderHook(
-      () => useBulkActions([{ id: 't-1' }], { tableName: 'tasks' }),
-      { wrapper },
-    );
+    const { result } = renderHook(() => useBulkActions([{ id: 't-1' }], { tableName: 'tasks' }), {
+      wrapper,
+    });
     expect(updateMock).not.toHaveBeenCalled();
     expect(result.current.availableActions.some((a) => a.id === 'delete')).toBe(true);
   });

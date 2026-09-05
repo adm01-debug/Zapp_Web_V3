@@ -27,6 +27,9 @@ vi.mock('@/hooks/useAuth', () => ({
 vi.mock('@/features/auth/hooks/useAuth', () => ({
   useAuth: () => mockUseAuth(),
 }));
+vi.mock('@/features/auth', () => ({
+  useAuth: () => mockUseAuth(),
+}));
 
 vi.mock('@/hooks/use-toast', () => ({
   toast: mockToast,
@@ -119,7 +122,9 @@ describe('useScheduledMessages', () => {
   it('fetches scheduled messages', async () => {
     mockFetchList({ data: mockMessages, error: null });
 
-    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), {
+      wrapper: createWrapper(),
+    });
 
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false);
@@ -132,7 +137,9 @@ describe('useScheduledMessages', () => {
   it('handles fetch error', async () => {
     mockFetchList({ data: null, error: new Error('Network error') });
 
-    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), {
+      wrapper: createWrapper(),
+    });
 
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false);
@@ -158,7 +165,9 @@ describe('useScheduledMessages', () => {
     mockFetchList({ data: mockMessages, error: null });
     mockScheduleFlow({ data: null, error: rlsError });
 
-    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), {
+      wrapper: createWrapper(),
+    });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     await act(async () => {
@@ -193,7 +202,9 @@ describe('useScheduledMessages', () => {
       return {};
     });
 
-    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), {
+      wrapper: createWrapper(),
+    });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     await act(async () => {
@@ -228,7 +239,9 @@ describe('useScheduledMessages', () => {
     mockFetchList({ data: mockMessages, error: null });
     mockScheduleFlow({ data: { id: 'sm3', status: 'pending' }, error: null });
 
-    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useScheduledMessages(VALID_CONTACT), {
+      wrapper: createWrapper(),
+    });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     await act(async () => {
