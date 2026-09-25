@@ -51,6 +51,35 @@ export type ManualZappFunctions = {
       created_at: string | null; updated_at: string | null; total_count: number | null;
     }[];
   };
+  /**
+   * Auditoria imutavel de dispatch_error_logs (distinto da fila viva DLQ de
+   * failed_messages). SECURITY DEFINER, restrito a admin/supervisor.
+   */
+  rpc_list_dispatch_error_logs_cursor: {
+    Args: {
+      p_from?: string; p_to?: string; p_instance?: string; p_agent?: string;
+      p_error_code?: string; p_search?: string; p_limit?: number; p_cursor_id?: string;
+    };
+    Returns: {
+      id: string; failed_message_id: string | null; instance_name: string;
+      remote_jid: string | null; channel_type: string | null; agent_email: string | null;
+      agent_user_id: string | null; error_code: string | null; error_message: string | null;
+      http_status: number | null; retry_count: number; payload: Json | null;
+      context: Json | null; occurred_at: string; total_count: number | null;
+    }[];
+  };
+  /**
+   * rpc_dlq_list_audit existe fisicamente em zapp (confirmado via introspecao
+   * 25/09/2026), mas types.ts gerado a colocou em public (drift de geracao).
+   * Assinatura correspondente a chamada real do hook (p_action/p_limit/p_offset).
+   */
+  rpc_dlq_list_audit: {
+    Args: { p_action?: string; p_limit: number; p_offset: number };
+    Returns: {
+      action: string; created_at: string; details: Json; entity_id: string;
+      id: string; user_email: string; user_id: string; user_name: string;
+    }[];
+  };
   rpc_schema_tables: {
     Args: { p_schema?: string };
     Returns: { table_name: string; table_type: string }[];

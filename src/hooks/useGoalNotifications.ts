@@ -75,7 +75,15 @@ export function useGoalNotifications() {
       const { data: metricsRows, error: metricsError } = await supabase.rpc('rpc_queue_goal_metrics');
       if (metricsError) { log.error('Error fetching queue goal metrics:', metricsError); return; }
 
-      const metricsByQueue = new Map((metricsRows ?? []).map((m) => [m.queue_id, m]));
+      // E60: `zapp` ausente de types.ts gerado (ver types-manual.ts linha 1-15)
+      // faz o client cair em `any` estrutural — anotamos o Row real no boundary
+      // (assinatura documentada em types-manual.ts linha 119-129).
+      type _GoalMetricRow = {
+        queue_id: string; waiting_contacts: number; avg_wait_minutes: number;
+        assignment_rate: number | null; messages_pending: number | null; coverage: string;
+      };
+      const metricsList = (metricsRows ?? []) as _GoalMetricRow[];
+      const metricsByQueue = new Map(metricsList.map((m) => [m.queue_id, m]));
       const queueNames = await fetchQueueNames();
 
       for (const goal of enabledGoals) {
