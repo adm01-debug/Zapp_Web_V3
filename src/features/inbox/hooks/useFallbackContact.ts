@@ -132,8 +132,15 @@ export function useFallbackContact(
         }
       }
 
-      // ── Strategy C: synthetic fallback (last resort, useExternalDb) ─────
-      if (!localResult && useExternalDb) {
+      // ── Strategy C: synthetic fallback (last resort, SEMPRE) ────────────
+      // NÃO gated por useExternalDb: não consulta banco nenhum — monta um
+      // contato mínimo em memória a partir do próprio id clicado. O gate
+      // original veio junto com a remoção do banco FATOR X (#732), que trocou
+      // USE_EXTERNAL_DB por `false` no chamador (useRealtimeInbox). Isso
+      // derrubou junto a última instância do guarda: todo clique que o lookup
+      // local não resolvia ficava em estado vazio para sempre (ChatPanel nunca
+      // montava: legacyConversation null → InboxEmptyChat).
+      if (!localResult) {
         // For groups/broadcast (phone === null), store null — not the JID string — to avoid
         // poisoning the phone field with a JID like "120363@g.us"
         const syntheticPhone = ref.kind === 'jid' ? ref.phone : null;
