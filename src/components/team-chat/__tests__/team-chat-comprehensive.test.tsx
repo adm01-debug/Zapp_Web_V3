@@ -793,22 +793,27 @@ describe('Team Chat — useTeamConversations', () => {
     metadata: null,
   });
 
+  /** Data relativa em ISO — o hook corta o unread em `now - 30d` (ver .gte abaixo). */
+  const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+
   function seedConversations() {
     tableData['team_conversations'] = [
       baseConv('c1', 'direct', null),
       baseConv('c2', 'group', 'Grupo A'),
     ];
     tableData['team_conversation_members'] = [
-      { conversation_id: 'c1', profile_id: 'profile-1', last_read_at: '2026-08-17T09:00:00Z' },
+      // c1: li até 90min atrás → m1 (30min) conta como não lida; m2 (180min) não
+      { conversation_id: 'c1', profile_id: 'profile-1', last_read_at: minutesAgo(90) },
       { conversation_id: 'c1', profile_id: 'other-1', last_read_at: null },
+      // c2: nunca li (null) → todas as mensagens de outros contam
       { conversation_id: 'c2', profile_id: 'profile-1', last_read_at: null },
       { conversation_id: 'c2', profile_id: 'other-2', last_read_at: null },
     ];
     tableData['team_messages'] = [
-      { id: 'm1', conversation_id: 'c1', content: 'oi', sender_id: 'other-1', created_at: '2026-08-17T10:00:00Z' },
-      { id: 'm2', conversation_id: 'c1', content: 'antigo', sender_id: 'other-1', created_at: '2026-08-17T08:00:00Z' },
-      { id: 'm3', conversation_id: 'c2', content: 'grupo', sender_id: 'other-2', created_at: '2026-08-17T10:30:00Z' },
-      { id: 'm4', conversation_id: 'c2', content: 'eu', sender_id: 'profile-1', created_at: '2026-08-17T10:31:00Z' },
+      { id: 'm1', conversation_id: 'c1', content: 'oi', sender_id: 'other-1', created_at: minutesAgo(30) },
+      { id: 'm2', conversation_id: 'c1', content: 'antigo', sender_id: 'other-1', created_at: minutesAgo(180) },
+      { id: 'm3', conversation_id: 'c2', content: 'grupo', sender_id: 'other-2', created_at: minutesAgo(60) },
+      { id: 'm4', conversation_id: 'c2', content: 'eu', sender_id: 'profile-1', created_at: minutesAgo(59) },
     ];
   }
 

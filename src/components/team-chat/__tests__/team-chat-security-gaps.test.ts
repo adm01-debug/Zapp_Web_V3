@@ -46,6 +46,13 @@ function getTableData(table: string): unknown {
   return tableData[table] ?? [];
 }
 
+/**
+ * Data relativa em ISO. O unread de useTeamConversations é filtrado com
+ * `.gte('created_at', now - 30d)`, então datas ABSOLUTAS nos fixtures viram
+ * time-bomb: o teste passa hoje e quebra ~30 dias depois de escrito.
+ */
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+
 function makeChain(table: string) {
   const raw = getTableData(table);
   const isArray = Array.isArray(raw);
@@ -299,9 +306,9 @@ describe('Team Chat — Data Integrity', () => {
       { conversation_id: 'c1', profile_id: 'profile-1', last_read_at: null },
     ];
     tableData['team_messages'] = [
-      { id: 'm1', conversation_id: 'c1', content: 'a', sender_id: 'other-1', created_at: '2026-08-17T10:00:00Z' },
-      { id: 'm2', conversation_id: 'c1', content: 'b', sender_id: 'other-1', created_at: '2026-08-17T08:00:00Z' },
-      { id: 'm3', conversation_id: 'c1', content: 'eu', sender_id: 'profile-1', created_at: '2026-08-17T11:00:00Z' },
+      { id: 'm1', conversation_id: 'c1', content: 'a', sender_id: 'other-1', created_at: minutesAgo(30) },
+      { id: 'm2', conversation_id: 'c1', content: 'b', sender_id: 'other-1', created_at: minutesAgo(180) },
+      { id: 'm3', conversation_id: 'c1', content: 'eu', sender_id: 'profile-1', created_at: minutesAgo(20) },
     ];
     const { result } = renderHook(() => useTeamConversations(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.data).toHaveLength(1));
@@ -633,7 +640,7 @@ describe('Team Chat — Integration Validation', () => {
       { conversation_id: 'c1', profile_id: 'other-1', last_read_at: null, id: 'mem2', joined_at: 'x', is_muted: false, profile: { id: 'other-1', name: 'Maria', email: null, avatar_url: null, is_active: true } },
     ];
     tableData['team_messages'] = [
-      { id: 'm1', conversation_id: 'c1', content: 'oi', sender_id: 'other-1', created_at: '2026-08-17T10:00:00Z' },
+      { id: 'm1', conversation_id: 'c1', content: 'oi', sender_id: 'other-1', created_at: minutesAgo(30) },
     ];
     const { result } = renderHook(() => useTeamConversations(), { wrapper: createWrapper() });
     await waitFor(() => expect(result.current.data).toHaveLength(1));
