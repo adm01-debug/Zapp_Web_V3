@@ -278,7 +278,12 @@ describe('E65 [C1] RLS 403 vira toast de erro real (sem 403 silencioso)', () => 
 // [C2] fn_dispatch pega devidas e marca 'sent' (contrato estático das migrations)
 // ---------------------------------------------------------------------------
 describe('E65 [C2] fn_dispatch: pega due e marca sent (migration versionada)', () => {
-  const DISPATCH_FN = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:zapp\.)?(?:fn|rpc)_dispatch[a-z_]*\s*\(/i;
+  // Restrito ao dispatcher de AGENDADAS: o padrão largo `(?:fn|rpc)_dispatch[a-z_]*`
+  // também casava `fn_dispatch_unnotified_alerts` (E026) e
+  // `fn_dispatch_critical_alert_emails`, cobrando deles o contrato de
+  // scheduled_messages — falso positivo (essas migrations não têm esse UPDATE).
+  const DISPATCH_FN =
+    /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:zapp\.)?(?:fn|rpc)_dispatch[a-z_]*scheduled_messages\s*\(/i;
 
   it('existe função de dispatch (fn_/rpc_ dispatch*) em migration versionada', () => {
     const files = migrationsContaining(DISPATCH_FN);
