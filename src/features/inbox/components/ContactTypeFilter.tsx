@@ -25,38 +25,38 @@ export interface FilterOption {
 const isGroup = (phone: string | null | undefined): boolean => {
   if (!phone) return false;
   if (isGroupJid(phone)) return true;
-  return /^\d+-\d+$/.test(phone.replace(/\D/g, ''));
+  return /^\d+-\d+$/.test(phone);
 };
 
 /** F I L T E R_ O P T I O N S constant. */
 export const FILTER_OPTIONS: FilterOption[] = [
   { value: 'all', label: 'Todos os tipos', icon: Users, iconColor: 'text-muted-foreground', match: () => true },
   { value: 'individual', label: 'Chats Individuais', icon: MessageSquare, iconColor: 'text-primary',
-    match: (c) => !isGroup(c.contact.phone) },
+    match: (c) => !isGroup(c.contact.remote_jid ?? c.contact.phone) },
   { value: 'grupo', label: 'Todos os Grupos', icon: UsersRound, iconColor: 'text-warning',
-    match: (c) => isGroup(c.contact.phone) },
+    match: (c) => isGroup(c.contact.remote_jid ?? c.contact.phone) },
   { value: 'grupo_orcamentos', label: 'Orçamentos | Fornecedores', icon: FileText, iconColor: 'text-info', indent: true,
-    match: (c) => isGroup(c.contact.phone) && c.contact.group_category === 'orcamentos' },
+    match: (c) => isGroup(c.contact.remote_jid ?? c.contact.phone) && c.contact.group_category === 'orcamentos' },
   { value: 'grupo_aprovacao', label: 'Aprovação | Fornecedores', icon: ShieldCheck, iconColor: 'text-success', indent: true,
-    match: (c) => isGroup(c.contact.phone) && c.contact.group_category === 'aprovacao' },
+    match: (c) => isGroup(c.contact.remote_jid ?? c.contact.phone) && c.contact.group_category === 'aprovacao' },
   { value: 'grupo_os', label: 'O.S. | Fornecedores', icon: ClipboardList, iconColor: 'text-warning', indent: true,
-    match: (c) => isGroup(c.contact.phone) && c.contact.group_category === 'os' },
+    match: (c) => isGroup(c.contact.remote_jid ?? c.contact.phone) && c.contact.group_category === 'os' },
   { value: 'grupo_acerto', label: 'Acerto | Fornecedores', icon: Handshake, iconColor: 'text-secondary', indent: true,
-    match: (c) => isGroup(c.contact.phone) && c.contact.group_category === 'acerto' },
+    match: (c) => isGroup(c.contact.remote_jid ?? c.contact.phone) && c.contact.group_category === 'acerto' },
   { value: 'grupo_sem_categoria', label: 'Grupos sem categoria', icon: UsersRound, iconColor: 'text-muted-foreground', indent: true,
-    match: (c) => isGroup(c.contact.phone) && !c.contact.group_category },
+    match: (c) => isGroup(c.contact.remote_jid ?? c.contact.phone) && !c.contact.group_category },
   { value: 'cliente', label: 'Clientes', icon: Users, iconColor: 'text-info',
-    match: (c) => !isGroup(c.contact.phone) && (c.contact.contact_type || 'cliente') === 'cliente' },
+    match: (c) => !isGroup(c.contact.remote_jid ?? c.contact.phone) && (c.contact.contact_type || 'cliente') === 'cliente' },
   { value: 'colaborador', label: 'Colaboradores', icon: UserCheck, iconColor: 'text-success',
-    match: (c) => !isGroup(c.contact.phone) && c.contact.contact_type === 'colaborador' },
+    match: (c) => !isGroup(c.contact.remote_jid ?? c.contact.phone) && c.contact.contact_type === 'colaborador' },
   { value: 'fornecedor', label: 'Fornecedores', icon: Truck, iconColor: 'text-secondary',
-    match: (c) => !isGroup(c.contact.phone) && c.contact.contact_type === 'fornecedor' },
+    match: (c) => !isGroup(c.contact.remote_jid ?? c.contact.phone) && c.contact.contact_type === 'fornecedor' },
   { value: 'prestador_servico', label: 'Prestadores de Serviço', icon: Wrench, iconColor: 'text-warning',
-    match: (c) => !isGroup(c.contact.phone) && c.contact.contact_type === 'prestador_servico' },
+    match: (c) => !isGroup(c.contact.remote_jid ?? c.contact.phone) && c.contact.contact_type === 'prestador_servico' },
   { value: 'transportadora', label: 'Transportadoras', icon: Truck, iconColor: 'text-info',
-    match: (c) => !isGroup(c.contact.phone) && c.contact.contact_type === 'transportadora' },
+    match: (c) => !isGroup(c.contact.remote_jid ?? c.contact.phone) && c.contact.contact_type === 'transportadora' },
   { value: 'outros', label: 'Outros', icon: Users, iconColor: 'text-muted-foreground',
-    match: (c) => !isGroup(c.contact.phone) && !['cliente', 'colaborador', 'fornecedor', 'transportadora'].includes(c.contact.contact_type || 'cliente') },
+    match: (c) => !isGroup(c.contact.remote_jid ?? c.contact.phone) && !['cliente', 'colaborador', 'fornecedor', 'transportadora'].includes(c.contact.contact_type || 'cliente') },
 ];
 
 const SEPARATOR_AFTER = new Set(['individual', 'grupo_sem_categoria']);
