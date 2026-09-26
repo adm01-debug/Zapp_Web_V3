@@ -234,7 +234,7 @@ export function useGroupActions({
       if (group) {
         const { error: catErr } = await dbFrom('contacts')
           .update({ group_category: category })
-          .like('phone', `%${group.group_id.replace('@g.us', '')}%`);
+          .eq('remote_jid', group.group_id);
         if (catErr) log.warn('Failed to update group_category on contacts', { error: catErr.message });
       }
       setGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, category } : g)));
