@@ -8,6 +8,7 @@ import { parseISO } from 'date-fns';
 import { MainTab, SubTab } from '@/features/inbox';
 import { useFailureMetricsBatch, type FailureCategory } from '@/features/inbox';
 import { useAllTicketStates } from '@/features/inbox';
+import { useResolvedTicketsHydration } from './useResolvedTicketsHydration';
 import { usePermissions } from '@/features/auth';
 import { useAuth } from '@/features/auth';
 import { getLogger } from '@/lib/logger';
@@ -391,6 +392,7 @@ export function useInboxFilters({
   );
 
   const ticketStates = useAllTicketStates();
+  useResolvedTicketsHydration();
 
   const enforceChannelPermissions = useMemo(() => {
     if (permissionsLoading) return false;
