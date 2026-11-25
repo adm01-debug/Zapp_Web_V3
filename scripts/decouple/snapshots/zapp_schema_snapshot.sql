@@ -6102,7 +6102,17 @@ BEGIN
   -- caller anula a RLS do mesmo jeito que uma view sem security_invoker — a funcao
   -- roda como dona e devolve linha que o chamador nao poderia ler direto.
   -- Medido 28/09/2026: qualquer `authenticated` colhia contato/telefone por aqui.
-  IF NOT zapp.is_admin_or_supervisor() THEN
+  -- Guarda simetrica (revisao pos-auditoria, 28/09/2026): funcao SECURITY DEFINER nao
+  -- pode servir de bypass da RLS. Aceita (1) chamador de servico pelo claim do JWT
+  -- (auth.role() = 'service_role', que e como o PostgREST serve service_role),
+  -- (2) conexao direta/psql e as roles de leitura/BI pelo session_user, e (3) admin ou
+  -- supervisor por auth.uid(). Sem nenhum dos tres, recusa - e nao bloqueia cron/edge
+  -- por engano, que era a assimetria medida na auditoria.
+  IF NOT (
+    COALESCE(auth.role(), '') = 'service_role'
+    OR session_user IN ('postgres','supabase_admin','service_role','metabase_reader','dyad_reader','om_reader')
+    OR zapp.is_admin_or_supervisor()
+  ) THEN
     RAISE EXCEPTION 'forbidden: app member required';
   END IF;
   RETURN QUERY SELECT c.id,COALESCE(c.full_name,c.push_name)::text,c.phone_number::text,COALESCE(c.lead_score,0),COALESCE(c.total_messages,0)::bigint,c.last_message_at FROM evolution_contacts c WHERE c.deleted_at IS NULL ORDER BY c.lead_score DESC NULLS LAST, c.total_messages DESC NULLS LAST LIMIT p_limit; END; $$;
@@ -6470,10 +6480,18 @@ BEGIN
   -- usuario logado vem do JWT (`auth.uid()`), e os leitores de BI/servico entram pelo
   -- `session_user` deles (conexao direta ao Postgres, sem JWT). Chamador desconhecido
   -- sem uid e barrado em vez de herdar os privilegios do dono.
-  IF auth.uid() IS NULL
-     AND session_user NOT IN ('postgres','supabase_admin','service_role',
-                              'metabase_reader','dyad_reader','om_reader') THEN
-    RAISE EXCEPTION 'unauthenticated';
+  -- Guarda simetrica (revisao pos-auditoria, 28/09/2026): funcao SECURITY DEFINER nao
+  -- pode servir de bypass da RLS. Aceita (1) chamador de servico pelo claim do JWT
+  -- (auth.role() = 'service_role', que e como o PostgREST serve service_role),
+  -- (2) conexao direta/psql e as roles de leitura/BI pelo session_user, e (3) admin ou
+  -- supervisor por auth.uid(). Sem nenhum dos tres, recusa - e nao bloqueia cron/edge
+  -- por engano, que era a assimetria medida na auditoria.
+  IF NOT (
+    COALESCE(auth.role(), '') = 'service_role'
+    OR session_user IN ('postgres','supabase_admin','service_role','metabase_reader','dyad_reader','om_reader')
+    OR zapp.is_admin_or_supervisor()
+  ) THEN
+    RAISE EXCEPTION 'forbidden: app member required';
   END IF;
 
   RETURN QUERY
@@ -18492,18 +18510,22 @@ CREATE OR REPLACE FUNCTION zapp.get_companies_by_phones_batch(p_phones text[]) R
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'zapp', 'monitoring'
     AS $$
+DECLARE v_uid uuid := auth.uid();
 BEGIN
   PERFORM zapp.fn_require_app_user();
   RETURN QUERY
-SELECT ct.phone_number::text, ct.company::text, COALESCE(ct.full_name, ct.push_name)::text, ct.lead_status::text
-FROM zapp.evolution_contacts ct
-WHERE ct.deleted_at IS NULL
-  AND regexp_replace(lower(ct.phone_number), '[^0-9]'::text, ''::text, 'g'::text) = ANY (
-    SELECT DISTINCT regexp_replace(lower(p), '[^0-9]'::text, ''::text, 'g'::text)
-    FROM unnest(COALESCE(p_phones, '{}'::text[])) p
-    WHERE length(regexp_replace(lower(p), '[^0-9]'::text, ''::text, 'g'::text)) >= 8
-  )
-LIMIT 1000;
+  SELECT ct.phone_number::text, ct.company::text, COALESCE(ct.full_name, ct.push_name)::text, ct.lead_status::text
+  FROM zapp.evolution_contacts ct
+  WHERE ct.deleted_at IS NULL
+    AND (v_uid IS NULL
+         OR zapp.is_admin_or_supervisor(v_uid)
+         OR ct.assigned_to::text = (SELECT p.id::text FROM zapp.profiles p WHERE p.user_id = v_uid)
+         OR (ct.assigned_to IS NULL AND EXISTS (SELECT 1 FROM zapp.profiles p WHERE p.user_id = v_uid AND p.role IN ('admin','supervisor','agent'))))
+    AND regexp_replace(lower(ct.phone_number), '[^0-9]', '', 'g') = ANY (
+      SELECT DISTINCT regexp_replace(lower(p), '[^0-9]', '', 'g')
+      FROM unnest(COALESCE(p_phones, '{}'::text[])) p
+      WHERE length(regexp_replace(lower(p), '[^0-9]', '', 'g')) >= 8)
+  LIMIT 1000;
 END;
 $$;
 
@@ -23891,7 +23913,17 @@ BEGIN
   -- caller anula a RLS do mesmo jeito que uma view sem security_invoker — a funcao
   -- roda como dona e devolve linha que o chamador nao poderia ler direto.
   -- Medido 28/09/2026: qualquer `authenticated` colhia contato/telefone por aqui.
-  IF NOT zapp.is_admin_or_supervisor() THEN
+  -- Guarda simetrica (revisao pos-auditoria, 28/09/2026): funcao SECURITY DEFINER nao
+  -- pode servir de bypass da RLS. Aceita (1) chamador de servico pelo claim do JWT
+  -- (auth.role() = 'service_role', que e como o PostgREST serve service_role),
+  -- (2) conexao direta/psql e as roles de leitura/BI pelo session_user, e (3) admin ou
+  -- supervisor por auth.uid(). Sem nenhum dos tres, recusa - e nao bloqueia cron/edge
+  -- por engano, que era a assimetria medida na auditoria.
+  IF NOT (
+    COALESCE(auth.role(), '') = 'service_role'
+    OR session_user IN ('postgres','supabase_admin','service_role','metabase_reader','dyad_reader','om_reader')
+    OR zapp.is_admin_or_supervisor()
+  ) THEN
     RAISE EXCEPTION 'forbidden: app member required';
   END IF;
   SELECT
@@ -43606,72 +43638,6 @@ COMMENT ON TABLE zapp.password_reset_tokens IS 'Módulo inativo/vazio até 2026-
 
 
 
-CREATE TABLE IF NOT EXISTS zapp.perfis_usuarios (
-    id uuid NOT NULL,
-    email text NOT NULL,
-    nome text DEFAULT ''::text NOT NULL,
-    role text DEFAULT 'cotacao'::text NOT NULL,
-    ativo boolean DEFAULT true NOT NULL,
-    deletado boolean DEFAULT false NOT NULL,
-    ultimo_login timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT perfis_usuarios_role_check CHECK ((role = ANY (ARRAY['admin'::text, 'cotacao'::text])))
-);
-
-
-
-
-COMMENT ON TABLE zapp.perfis_usuarios IS '[LOGISTICA] Perfis dos usuários do painel de cotação. Roles: admin (gestão) ou cotacao (operação). FK para auth.users com ON DELETE CASCADE.';
-
-
-
-
-COMMENT ON COLUMN zapp.perfis_usuarios.id IS 'PK (uuid).';
-
-
-
-
-COMMENT ON COLUMN zapp.perfis_usuarios.email IS 'Endereco de e-mail.';
-
-
-
-
-COMMENT ON COLUMN zapp.perfis_usuarios.nome IS 'Nome de exibicao.';
-
-
-
-
-COMMENT ON COLUMN zapp.perfis_usuarios.role IS 'Papel/permissao do usuario. Valores: admin, cotacao.';
-
-
-
-
-COMMENT ON COLUMN zapp.perfis_usuarios.ativo IS 'Flag: registro ativo?';
-
-
-
-
-COMMENT ON COLUMN zapp.perfis_usuarios.deletado IS 'Flag booleana "deletado".';
-
-
-
-
-COMMENT ON COLUMN zapp.perfis_usuarios.ultimo_login IS 'Timestamp do ultimo login.';
-
-
-
-
-COMMENT ON COLUMN zapp.perfis_usuarios.created_at IS 'Timestamp de criacao do registro.';
-
-
-
-
-COMMENT ON COLUMN zapp.perfis_usuarios.updated_at IS 'Timestamp da ultima atualizacao do registro.';
-
-
-
-
 CREATE TABLE IF NOT EXISTS zapp.performance_snapshots (
     created_at timestamp with time zone DEFAULT now(),
     dom_nodes numeric,
@@ -51152,46 +51118,6 @@ CREATE OR REPLACE VIEW zapp.evolution_webhook_events_v2 WITH (security_invoker='
 
 
 
-CREATE OR REPLACE VIEW zapp.evolution_webhook_events_v2_2026_08 WITH (security_invoker='true') AS
- SELECT evolution_webhook_events_v2_2026_08.id,
-    evolution_webhook_events_v2_2026_08.event_type,
-    evolution_webhook_events_v2_2026_08.instance_name,
-    evolution_webhook_events_v2_2026_08.remote_jid,
-    evolution_webhook_events_v2_2026_08.from_me,
-    evolution_webhook_events_v2_2026_08.message_type,
-    evolution_webhook_events_v2_2026_08.push_name,
-    evolution_webhook_events_v2_2026_08.payload,
-    evolution_webhook_events_v2_2026_08.processed,
-    evolution_webhook_events_v2_2026_08.processed_at,
-    evolution_webhook_events_v2_2026_08.error_message,
-    evolution_webhook_events_v2_2026_08.status,
-    evolution_webhook_events_v2_2026_08.retry_count,
-    evolution_webhook_events_v2_2026_08.created_at
-   FROM evo.evolution_webhook_events_v2_2026_08;
-
-
-
-
-CREATE OR REPLACE VIEW zapp.evolution_webhook_events_v2_2026_09 WITH (security_invoker='true') AS
- SELECT evolution_webhook_events_v2_2026_09.id,
-    evolution_webhook_events_v2_2026_09.event_type,
-    evolution_webhook_events_v2_2026_09.instance_name,
-    evolution_webhook_events_v2_2026_09.remote_jid,
-    evolution_webhook_events_v2_2026_09.from_me,
-    evolution_webhook_events_v2_2026_09.message_type,
-    evolution_webhook_events_v2_2026_09.push_name,
-    evolution_webhook_events_v2_2026_09.payload,
-    evolution_webhook_events_v2_2026_09.processed,
-    evolution_webhook_events_v2_2026_09.processed_at,
-    evolution_webhook_events_v2_2026_09.error_message,
-    evolution_webhook_events_v2_2026_09.status,
-    evolution_webhook_events_v2_2026_09.retry_count,
-    evolution_webhook_events_v2_2026_09.created_at
-   FROM evo.evolution_webhook_events_v2_2026_09;
-
-
-
-
 CREATE OR REPLACE VIEW zapp.evolution_webhook_events_v2_2026_10 WITH (security_invoker='true') AS
  SELECT evolution_webhook_events_v2_2026_10.id,
     evolution_webhook_events_v2_2026_10.event_type,
@@ -52599,6 +52525,72 @@ CREATE OR REPLACE VIEW zapp.payment_links WITH (security_invoker='true') AS
     payment_links.title,
     payment_links.updated_at
    FROM financeiro.payment_links;
+
+
+
+
+CREATE TABLE IF NOT EXISTS zapp.perfis_usuarios (
+    id uuid NOT NULL,
+    email text NOT NULL,
+    nome text DEFAULT ''::text NOT NULL,
+    role text DEFAULT 'cotacao'::text NOT NULL,
+    ativo boolean DEFAULT true NOT NULL,
+    deletado boolean DEFAULT false NOT NULL,
+    ultimo_login timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT perfis_usuarios_role_check CHECK ((role = ANY (ARRAY['admin'::text, 'cotacao'::text, 'vendedor'::text])))
+);
+
+
+
+
+COMMENT ON TABLE zapp.perfis_usuarios IS '[LOGISTICA] Perfis dos usuários do painel de cotação. Roles: admin (gestão) ou cotacao (operação). FK para auth.users com ON DELETE CASCADE.';
+
+
+
+
+COMMENT ON COLUMN zapp.perfis_usuarios.id IS 'PK (uuid).';
+
+
+
+
+COMMENT ON COLUMN zapp.perfis_usuarios.email IS 'Endereco de e-mail.';
+
+
+
+
+COMMENT ON COLUMN zapp.perfis_usuarios.nome IS 'Nome de exibicao.';
+
+
+
+
+COMMENT ON COLUMN zapp.perfis_usuarios.role IS 'Papel/permissao do usuario. Valores: admin, cotacao.';
+
+
+
+
+COMMENT ON COLUMN zapp.perfis_usuarios.ativo IS 'Flag: registro ativo?';
+
+
+
+
+COMMENT ON COLUMN zapp.perfis_usuarios.deletado IS 'Flag booleana "deletado".';
+
+
+
+
+COMMENT ON COLUMN zapp.perfis_usuarios.ultimo_login IS 'Timestamp do ultimo login.';
+
+
+
+
+COMMENT ON COLUMN zapp.perfis_usuarios.created_at IS 'Timestamp de criacao do registro.';
+
+
+
+
+COMMENT ON COLUMN zapp.perfis_usuarios.updated_at IS 'Timestamp da ultima atualizacao do registro.';
 
 
 
