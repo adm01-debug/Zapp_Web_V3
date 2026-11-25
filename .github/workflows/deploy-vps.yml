@@ -30,10 +30,13 @@ env:
 jobs:
   build-and-push:
     name: Build & push image
-    # Build isolado da VPS de produção. Nunca adicionar fallback automático
-    # para vps-zapp: uma indisponibilidade do runner deve parar o deploy, não
-    # disputar CPU/RAM/I/O com Supabase, Traefik, Evolution e o app.
-    runs-on: ubuntu-latest
+    # Build no pool self-hosted: a conta ficou sem budget de Actions, então
+    # `ubuntu-latest` não sobe mais (o job morria em ~8s, sem nenhum step) e os
+    # deploys pararam de acontecer em silêncio — a VPS seguia com a imagem
+    # antiga. Para não disputar CPU/RAM com Supabase, Traefik, Evolution e o
+    # app, o buildkit recebe teto de recurso no step abaixo (2 núcleos livres
+    # ficam para produção). Reverter para `ubuntu-latest` quando houver budget.
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 30
     # environment omitido: secrets no nível do repo (ver CHANGELOG_SESSIONS.md 2026-08-06)
     outputs:
@@ -69,8 +72,22 @@ jobs:
           name: atomica-zapp  # fixo: evita builders órfãos a cada run
           driver-opts: image=moby/buildkit:v0.20.2  # v0.31.2+ quebra neste kernel (runc /proc/acpi)
 
+      - name: 🧯 Teto de recurso do buildkit (build não compete com o app)
+        run: |
+          set -euo pipefail
+          C="$(docker ps --filter 'name=buildx_buildkit_atomica-zapp' --format '{{.Names}}' | head -n1)"
+          if [ -z "$C" ]; then
+            echo "::warning::container do buildkit não encontrado — build sem teto de recurso"
+            exit 0
+          fi
+          CPUS="$(nproc)"
+          if [ "$CPUS" -gt 4 ]; then CAP=$((CPUS - 2)); else CAP=1; fi
+          docker update --cpus "$CAP" --memory 4g --memory-swap 4g "$C" >/dev/null
+          docker update --blkio-weight 100 "$C" >/dev/null 2>&1 || true
+          echo "buildkit $C limitado a ${CAP} CPU / 4 GB (host com ${CPUS} CPU)"
+
       - name: Login to GHCR
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
