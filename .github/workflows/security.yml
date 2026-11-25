@@ -20,6 +20,11 @@ concurrency:
 permissions:
   contents: read
   issues: write
+  # gitleaks-action v3 consulta `GET /repos/{owner}/{repo}/pulls/{n}/commits` no
+  # evento pull_request; sem `pull-requests: read` essa chamada volta
+  # 403 "Resource not accessible by integration" e o check obrigatório fica
+  # vermelho (observado no run 45644062662 desta PR).
+  pull-requests: read
 
 jobs:
   gitleaks:
