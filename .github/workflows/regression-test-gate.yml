@@ -14,8 +14,8 @@ permissions:
 jobs:
   regression-test-gate:
     name: Regression Test Requirement
-    # ubuntu-latest (auditoria 2026-08-21, PR #1368 piloto validado): git diff/log local, sem DB/VPS.
-    runs-on: ubuntu-latest
+    # vps-zapp self-hosted (2026-11-25; auditoria 2026-08-21, PR #1368): git diff/log local, sem DB/VPS.
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

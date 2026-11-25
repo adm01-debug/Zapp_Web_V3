@@ -24,8 +24,8 @@ permissions:
 jobs:
   schema-ownership:
     name: "Schema ownership — Zapp não grava em evo Grupo A"
-    # ubuntu-latest (auditoria 2026-08-21, PR #1368 piloto validado): análise estática local, sem DB/VPS.
-    runs-on: ubuntu-latest
+    # vps-zapp self-hosted (2026-11-25; auditoria 2026-08-21, PR #1368): análise estática local, sem DB/VPS.
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

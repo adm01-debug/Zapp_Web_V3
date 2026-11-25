@@ -20,8 +20,8 @@ concurrency:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    # ubuntu-latest (auditoria 2026-08-21, PR #1368 piloto validado): análise estática, sem DB/VPS.
-    runs-on: ubuntu-latest
+    # vps-zapp self-hosted (2026-11-25; auditoria 2026-08-21, PR #1368): análise estática, sem DB/VPS.
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 30
     # SEM continue-on-error: o autobuild quebrava silenciosamente (husky ESM + node10
     # no runner self-hosted). Corrigido com setup-node@v7 (node22) + HUSKY=0 para

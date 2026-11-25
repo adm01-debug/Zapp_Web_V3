@@ -37,19 +37,16 @@ permissions:
 jobs:
   lockfile:
     name: Lockfile e proteções da camada de dados
-    # Piloto de migração pra ubuntu-latest (auditoria 2026-08-21): o repo está
-    # PÚBLICO hoje (confirmado via `gh repo view --json visibility` — a
-    # premissa "repo privado + cota billing esgotada" de 2026-08-18 não se
-    # aplica mais; repos públicos têm minutos ubuntu-latest gratuitos e
-    # ilimitados). Este job foi escolhido como piloto por ser o mais seguro:
-    # só git/jq/cat/base64 (nada de bun de fato, apesar do comentário antigo),
-    # sem secrets, sem rede além de `git fetch origin` (remoto público).
-    # Motivação: os ~48 workflows deste repo competem TODOS pelo mesmo pool
-    # de 6 runners self-hosted (vps-zapp) — pushes próximos no tempo (comum
-    # neste repo) enfileiram por dezenas de minutos. Se este piloto se provar
-    # estável, migrar os demais candidatos sem dependência de rede interna da
-    # VPS libera o pool pros jobs que realmente precisam dela (DB live, deploy).
-    runs-on: ubuntu-latest
+    # De volta ao vps-zapp (2026-11-25). O piloto de 2026-08-21 assumiu "repo
+    # PÚBLICO → minutos ubuntu-latest gratuitos e ilimitados", mas o repo é
+    # PRIVADO hoje (`gh repo view --json visibility` → private) e o budget de
+    # Actions da conta bloqueia job hospedado: o check-run fica "The job was
+    # not started because an Actions budget is preventing further use", ou
+    # seja, o gate não roda. Runner self-hosted não consome minutos.
+    # Custo de voltar ao pool: os ~48 workflows competem pelos mesmos runners
+    # self-hosted (vps-zapp) e pushes próximos no tempo enfileiram. Job segue
+    # hermético: só git/jq/cat/base64, sem secrets.
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 15
     steps:
       - name: Checkout code
@@ -130,12 +127,12 @@ jobs:
   typescript-gates:
     name: Gates TypeScript (hospedado, bloqueante)
     # Os gates são herméticos e não recebem secrets. Dois runners diferentes
-    # do pool vps-zapp abortaram o tsc com SIGABRT após ~60 s. Para um dos SHAs
-    # afetados, o mesmo gate passou no ubuntu-latest; no outro incidente, o
-    # rerun passou em um terceiro runner self-hosted. Isolar estes passos no
-    # runner hospedado remove a fonte observada de falso vermelho sem retry e
-    # sem relaxar o comportamento fail-closed.
-    runs-on: ubuntu-latest
+    # do pool vps-zapp abortaram o tsc com SIGABRT após ~60 s (no outro
+    # incidente o rerun passou em um terceiro runner). O `ubuntu-latest` de
+    # 2026-08-21 evitava esse falso vermelho, mas não roda mais (budget de
+    # Actions em repo privado). Comportamento fail-closed inalterado; se o
+    # SIGABRT voltar, é contenção/OOM do pool — não do gate.
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 30
     needs: lockfile
     steps:
@@ -182,7 +179,7 @@ jobs:
     # contrato existente e torna tanto o lockfile/ratchet monotônico quanto os
     # gates TypeScript hospedados obrigatórios para merge.
     name: Verify Lockfile
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 10
     needs: [lockfile, typescript-gates]
     if: always()
@@ -289,20 +286,22 @@ jobs:
       - name: Publish schema status report
         if: always()
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: schema-status-report
           path: reports/schema-status/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 3
 
       - name: Publish types:repair log
         if: always() && steps.schema_repair.outcome != 'skipped'
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: types-repair-log
           path: reports/types-repair/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Schema gate final (bloqueante)
         env:
@@ -316,9 +315,9 @@ jobs:
   # erro de sintaxe. Gate bloqueante: test e build dependem deste job.
   audit-contract-scan:
     name: Audit contract (scan-only, always runs)
-    # ubuntu-latest (auditoria 2026-08-21, batch 3): scan-only, sem DB — só node
+    # vps-zapp self-hosted (2026-11-25; auditoria 2026-08-21, batch 3): scan-only, sem DB — só node
     # local sobre edge functions/estrutura do repo, sem secrets.
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 10
     needs: lockfile
     steps:
@@ -437,9 +436,9 @@ jobs:
   # achado A, campanhas_nps_cron.sql, foi CORRIGIDA em AG-EX-13 com RAISE EXCEPTION).
   migration-gates:
     name: Migration gates (antipadrão + timestamp)
-    # ubuntu-latest (auditoria 2026-08-21, batch 3): regex local sobre migrations
+    # vps-zapp self-hosted (2026-11-25; auditoria 2026-08-21, batch 3): regex local sobre migrations
     # commitadas, sem secrets/DB.
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 10
     needs: lockfile
     steps:
@@ -458,10 +457,10 @@ jobs:
 
   test:
     name: Unit tests
-    # ubuntu-latest (auditoria 2026-08-21, batch 3): bun run test usa só as envs
+    # vps-zapp self-hosted (2026-11-25; auditoria 2026-08-21, batch 3): bun run test usa só as envs
     # fake do topo do arquivo (VITE_SUPABASE_URL: https://example.supabase.co),
     # sem DB real.
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 30
     needs: [lockfile, quality, audit-contract-scan, contract-gate, migration-gates]
     steps:
@@ -507,11 +506,12 @@ jobs:
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         if: always()
         with:
           name: coverage-report
           path: coverage/
-          retention-days: 7
+          retention-days: 3
 
       - name: Coverage threshold gate (ratchet)
         if: always()
@@ -538,11 +538,12 @@ jobs:
 
   build:
     name: Build
-    # ubuntu-latest (auditoria 2026-08-21, batch 3): bun run build puro, sem
-    # DB/VPS. O histórico de OOM abaixo é RAM real do HOST self-hosted (6144MB
-    # não sustentou — "6144 pediu mais do que o disponivel"); ubuntu-latest tem
-    # ~7GB dedicados, folga real sobre o que o self-hosted já não aguentava.
-    runs-on: ubuntu-latest
+    # vps-zapp self-hosted (2026-11-25 — voltou do ubuntu-latest, que não roda
+    # mais por budget de Actions em repo privado): bun run build puro, sem
+    # DB/VPS. ATENÇÃO: o OOM registrado abaixo é RAM real do host self-hosted
+    # (6144MB não sustentou — "6144 pediu mais do que o disponivel"); o
+    # ubuntu-latest tinha ~7GB dedicados. Vigiar o primeiro run pós-merge.
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 30
     needs: [lockfile, quality, audit-contract-scan, contract-gate, migration-gates]
     steps:
@@ -580,10 +581,11 @@ jobs:
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: dist
           path: dist/
-          retention-days: 7
+          retention-days: 3
 
       - name: Report bundle size
         run: |
@@ -599,15 +601,14 @@ jobs:
 
   e2e:
     name: E2E tests
-    # ubuntu-latest (auditoria 2026-08-21, batch 3): playwright.config.ts sobe
-    # SEU PRÓPRIO `vite --port 5173` local (baseURL http://localhost:5173,
-    # Supabase fake) — nunca toca a VPS real. O passo "Install Playwright
-    # Browsers" já reinstala chromium do zero, então não depende do cache do
-    # runner self-hosted. A premissa "repo privado + cota esgotada" de
-    # 2026-08-18 não vale mais (repo público, ubuntu-latest gratuito). O
-    # timeout de 60min abaixo já documenta que o vps-zapp estava sob
-    # "contencao" do pool compartilhado — migrar remove essa causa raiz.
-    runs-on: ubuntu-latest
+    # vps-zapp self-hosted (2026-11-25 — o ubuntu-latest não roda mais por
+    # budget de Actions em repo privado): playwright.config.ts sobe SEU PRÓPRIO
+    # `vite --port 5173` local (baseURL http://localhost:5173, Supabase fake) —
+    # nunca toca a VPS real. O passo "Install Playwright Browsers" reinstala
+    # chromium do zero, então não depende do cache do runner. VOLTOU a
+    # concorrer no pool: a "contencao" que motivou o timeout de 60min abaixo
+    # volta a ser o risco principal deste job.
+    runs-on: [Linux, X64, vps-zapp]
     needs: build
     # 15 nao bastou (run 32466586329, 2026-08-21): job ficou 20min (09:19:06
     # -> 09:39:07) e foi cancelado pelo proprio timeout. Subi p/ 30 — TAMBEM
@@ -655,19 +656,20 @@ jobs:
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         if: always()
         with:
           name: playwright-report
           path: playwright-report/
-          retention-days: 7
+          retention-days: 3
 
   a11y:
     name: Accessibility regression (axe)
-    # ubuntu-latest (auditoria 2026-08-21, batch 3): mesmo motivo do job `e2e`
-    # acima — playwright.a11y.config.ts também sobe seu próprio vite local
+    # vps-zapp self-hosted (2026-11-25): mesmo motivo do job `e2e` acima —
+    # playwright.a11y.config.ts também sobe seu próprio vite local
     # (sem E2E_BASE_URL/credenciais, cai no branch de Supabase fake, só o
     # project `public` roda), sem tocar a VPS real.
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     needs: build
     # 15 nao bastou (run 32466586329, 2026-08-21) — mesmo timeout/mesma causa
     # do job `e2e` acima (pool de runners sob contencao); ver comentario la.
@@ -707,18 +709,19 @@ jobs:
 
       - name: Upload a11y Playwright report
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         if: always()
         with:
           name: playwright-report-a11y
           path: playwright-report-a11y/
-          retention-days: 7
+          retention-days: 3
 
 
   security:
     name: Security audit
-    # ubuntu-latest (auditoria 2026-08-21, batch 3): bun audit (registro npm
+    # vps-zapp self-hosted (2026-11-25): bun audit (registro npm
     # público) + grep local por padrões de secret em src/, sem DB/VPS.
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 15
     needs: lockfile
     steps:
@@ -786,11 +789,12 @@ jobs:
   # Sem secrets — seguro em PRs de fork. Sem path filters (politica do ci.yml).
   edge-functions-parse-check:
     name: Gate 6 — edge functions parse-check (edge-runtime v1.74.0)
-    # ubuntu-latest (auditoria 2026-08-21, batch 3): usa Docker, mas só
-    # LOCALMENTE no próprio runner (docker run com SUPABASE_URL=http://localhost:8000
-    # e credenciais dummy, boot-checks isolados) — zero acesso real
-    # à VPS. ubuntu-latest já vem com Docker Engine pré-instalado.
-    runs-on: ubuntu-latest
+    # vps-zapp self-hosted (2026-11-25): usa Docker, mas só LOCALMENTE no
+    # próprio runner (docker run com SUPABASE_URL=http://localhost:8000 e
+    # credenciais dummy, boot-checks isolados) — zero acesso real à VPS.
+    # Docker Engine existe no vps-zapp (migration-smoke-test.yml já roda
+    # `docker run` lá); o runner NÃO suporta `services:`.
+    runs-on: [Linux, X64, vps-zapp]
     needs: lockfile
     timeout-minutes: 15
     steps:

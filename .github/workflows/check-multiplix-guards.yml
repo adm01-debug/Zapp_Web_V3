@@ -16,7 +16,7 @@ permissions:
 jobs:
   multiplix-guards:
     name: Multiplix RLS & Realtime PII guard
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
