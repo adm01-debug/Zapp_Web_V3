@@ -112,6 +112,7 @@ jobs:
       - name: Upload resultados
         if: always()
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: flaky-test-results-${{ github.run_id }}
           path: |

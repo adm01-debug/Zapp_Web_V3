@@ -126,6 +126,7 @@ jobs:
       - name: Upload do relatório HTML
         if: always()
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: playwright-report-e2e-admin
           path: playwright-report-e2e/
@@ -134,6 +135,7 @@ jobs:
       - name: Upload de test-results (traces, screenshots, videos)
         if: always()
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: test-results-e2e-admin
           path: test-results/
@@ -143,6 +145,7 @@ jobs:
       - name: Upload do resumo markdown
         if: always()
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: e2e-admin-vps-report
           path: e2e-admin-vps-report.md

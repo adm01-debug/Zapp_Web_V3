@@ -77,6 +77,7 @@ jobs:
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: playwright-nightly-report
           path: playwright-report/
