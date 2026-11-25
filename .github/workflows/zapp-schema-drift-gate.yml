@@ -63,10 +63,24 @@ jobs:
             git checkout -b "$BRANCH"
             git commit -m "fix(ci): regen zapp schema snapshot [skip ci]"
             git push -u origin "$BRANCH"
-            gh pr create \
-              --title "fix(ci): regen zapp schema snapshot" \
-              --body "Snapshot regenerado automaticamente pelo CI (zapp-schema-drift-gate regen=true).\n\nRevisar e mergear após validação do drift." \
-              --base main \
-              --head "$BRANCH"
-            echo "PR criada para o snapshot regenerado."
+            # 2026-11-25 — a API do GitHub devolveu 502 em `gh pr create` (run 45650076553):
+            # branch e commit foram empurrados, mas a PR não existia e o passo morreu.
+            # Sem retry, o caminho sancionado de regen termina em vermelho e o snapshot
+            # regenerado fica órfão no remoto.
+            for attempt in 1 2 3 4 5; do
+              if gh pr create \
+                --title "fix(ci): regen zapp schema snapshot" \
+                --body "Snapshot regenerado automaticamente pelo CI (zapp-schema-drift-gate regen=true).\n\nRevisar e mergear após validação do drift." \
+                --base main \
+                --head "$BRANCH"; then
+                echo "PR criada para o snapshot regenerado."
+                break
+              fi
+              echo "::warning::gh pr create falhou (tentativa $attempt/5) — nova tentativa em 15s"
+              sleep 15
+              if [ "$attempt" = "5" ]; then
+                echo "::error::nao foi possivel abrir a PR do snapshot regenerado; a branch $BRANCH ficou no remoto"
+                exit 1
+              fi
+            done
           fi
