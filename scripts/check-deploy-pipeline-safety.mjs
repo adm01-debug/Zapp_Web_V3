@@ -6,9 +6,13 @@ const dockerignore = readFileSync(".dockerignore", "utf8");
 
 const checks = [
   [
-    /build-and-push:[\s\S]*?runs-on: ubuntu-latest[\s\S]*?deploy:/,
+    // O build deve rodar fora da VPS de produção (ubuntu-latest). Enquanto a
+    // conta estiver sem budget de Actions, o pool self-hosted é aceito SOMENTE
+    // com o teto de recurso do buildkit declarado no job — é ele que impede o
+    // build de competir com produção (motivo original deste guard).
+    /build-and-push:[\s\S]*?runs-on: (?:ubuntu-latest|\[Linux, X64, vps-zapp\][\s\S]*?Teto de recurso do buildkit)[\s\S]*?deploy:/,
     workflow,
-    "o build deve executar fora da VPS de produção",
+    "o build deve executar fora da VPS de produção; no pool self-hosted exige o teto de recurso do buildkit",
   ],
   [
     /build-contexts:\s*\|\s*\n\s*previous_assets=\.\/previous-assets/,
@@ -41,7 +45,9 @@ const checks = [
     "falta propagar digest/imagem canônica como outputs do build",
   ],
   [
-    /id:\s*build_push[\s\S]*?uses:\s*docker\/build-push-action@v7[\s\S]*?Derive canonical release identity[\s\S]*?steps\.build_push\.outputs\.digest/,
+    // O workflow fixa as actions por SHA (com o comentário da versão); aceitar a
+    // forma pinada — antes só `@v7` casava e o guard nunca passava na main.
+    /id:\s*build_push[\s\S]*?uses:\s*docker\/build-push-action@(?:v7|[0-9a-f]{40}\s*#\s*v7)[\s\S]*?Derive canonical release identity[\s\S]*?steps\.build_push\.outputs\.digest/,
     workflow,
     "falta capturar o digest OCI produzido pelo build",
   ],

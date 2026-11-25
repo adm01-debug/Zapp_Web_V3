@@ -17,14 +17,20 @@ permissions:
 jobs:
   quality-gate:
     # Todos os passos deste gate são herméticos: usam credenciais de teste e
-    # não acessam a VPS nem o banco real. Executá-los no runner hospedado
-    # evita a contenção do pool vps-zapp, que causou timeouts falsos no E2E
-    # no mesmo SHA que passou a suíte completa em ubuntu-latest.
-    runs-on: ubuntu-latest
-    # Mantém folga para a suíte completa caso o runner hospedado esteja lento.
+    # não acessam a VPS nem o banco real. O `ubuntu-latest` de 2026-08-21
+    # evitava a contenção do pool vps-zapp, mas não roda mais (repo privado +
+    # budget de Actions) — de volta ao pool, a contenção é o risco conhecido.
+    runs-on: [Linux, X64, vps-zapp]
+    # Mantém folga para a suíte completa caso o runner esteja sobrecarregado.
     timeout-minutes: 90
     env:
       CI: true
+      # 2026-11-25 — de volta ao pool self-hosted, o heap default do Node (~2084 MB,
+      # derivado da RAM vista pelo container) estoura no `bunx tsc --noEmit -p
+      # tsconfig.app.json` (job 139327152582, exit 134 — JavaScript heap out of memory).
+      # 4096 é o valor já medido como seguro neste pool e neste mesmo job
+      # (step `Build`, linhas acima); 6144 morre por SIGKILL do OOM-killer.
+      NODE_OPTIONS: --max-old-space-size=4096
       VITE_SUPABASE_URL: https://example.supabase.co
       VITE_SUPABASE_ANON_KEY: test-anon-key
       VITE_EXTERNAL_SUPABASE_URL: https://example.supabase.co
@@ -159,12 +165,12 @@ jobs:
 
       - name: Install Playwright Browsers
         # Este gate roda chromium + firefox. O WebKit continua coberto pelo
-        # job E2E hospedado de ci.yml, sem duplicar custo neste workflow.
+        # job E2E de ci.yml, sem duplicar custo neste workflow.
         run: bunx playwright install --with-deps chromium firefox
 
       - name: E2E Tests (boot suite — Chromium + Firefox hospedado)
         # A matriz cross-browser completa, incluindo WebKit, continua coberta
-        # pelo job `E2E tests` de ci.yml em ubuntu-latest.
+        # pelo job `E2E tests` de ci.yml (mesmo gate, no pool vps-zapp).
         run: bun run test:e2e:boot -- --project=chromium --project=firefox
 
       - name: Build (produces dist/ for the Performance Budget Gate)

@@ -41,7 +41,8 @@ concurrency:
 jobs:
   check-paths:
     name: Check paths (PR only)
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
+    timeout-minutes: 10
     if: github.event_name == 'pull_request'
     outputs:
       should-run: ${{ steps.check.outputs.should-run }}

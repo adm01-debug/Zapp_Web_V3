@@ -16,8 +16,9 @@ concurrency:
 jobs:
   slo-report:
     name: Medir SLO de CI (p95 PR→verde)
-    # ubuntu-latest: só lê API do GitHub, sem DB/VPS.
-    runs-on: ubuntu-latest
+    # Pool self-hosted desde 25/11/2026: `ubuntu-latest` não inicia job nenhum
+    # (bloqueio de budget da conta desde 23/11/2026 — job morria em ~4s, sem runner)
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

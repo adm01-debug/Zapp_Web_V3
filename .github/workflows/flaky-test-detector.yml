@@ -27,8 +27,9 @@ permissions:
 jobs:
   flaky-baseline:
     name: Test suite — sem retry (medição de flakiness)
-    # ubuntu-latest (auditoria 2026-08-21, PR #1368 piloto validado): vitest com Supabase fake, sem DB/VPS.
-    runs-on: ubuntu-latest
+    # Pool self-hosted desde 25/11/2026: `ubuntu-latest` não inicia job nenhum
+    # (bloqueio de budget da conta desde 23/11/2026 — job morria em ~4s, sem runner)
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 30
     continue-on-error: true  # não quebrar main por flakiness medida
 
@@ -112,6 +113,7 @@ jobs:
       - name: Upload resultados
         if: always()
         uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: flaky-test-results-${{ github.run_id }}
           path: |

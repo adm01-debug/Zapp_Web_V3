@@ -71,10 +71,14 @@ jobs:
       - name: 'Publicar artifact decouple-score.json'
         if: env.AUDIT_STATUS == 'MEASURED'
         uses: actions/upload-artifact@v7
+        # Quota de artifact da conta estourada não pode derrubar este job: o
+        # score também é entregue como comentário na PR. Sem isto o upload
+        # falha e o job (advisory) aparece vermelho por motivo alheio à PR.
+        continue-on-error: true
         with:
           name: decouple-score
           path: decouple-score.json
-          retention-days: 30
+          retention-days: 3
           if-no-files-found: warn
 
       - name: 'Postar score como PR comment'

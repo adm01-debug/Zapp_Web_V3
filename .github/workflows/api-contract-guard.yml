@@ -31,13 +31,21 @@ concurrency:
 jobs:
   guard:
     name: Contract evolution diff (base → head)
-    runs-on: ubuntu-latest
+    # vps-zapp self-hosted (2026-11-25): o job ficou `disabled_manually` por
+    # meses e o budget de Actions matou todo `ubuntu-latest`. Gate é diff
+    # puro: git + node local, sem DB/secrets.
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # node do vps-zapp é antigo (ESM do script não parseia) — pin explícito.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
 
       - name: Extrair CONTRACTS da base
         run: |

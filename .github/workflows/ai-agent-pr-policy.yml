@@ -22,8 +22,9 @@ concurrency:
 
 jobs:
   check-ai-authors:
-    # ubuntu-latest (auditoria 2026-08-21, PR #1368 piloto validado): só git log local, sem DB/VPS.
-    runs-on: ubuntu-latest
+    # Pool self-hosted desde 25/11/2026: `ubuntu-latest` não inicia job nenhum
+    # (bloqueio de budget da conta desde 23/11/2026 — job morria em ~4s, sem runner)
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
