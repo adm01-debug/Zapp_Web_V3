@@ -16,7 +16,7 @@ concurrency:
 jobs:
   tighten:
     # Cálculo local + branch/PR. Nunca grava diretamente na main protegida.
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 15
     steps:
       - name: Require event-capable GitHub token

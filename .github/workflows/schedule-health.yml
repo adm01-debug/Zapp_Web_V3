@@ -21,7 +21,7 @@ permissions:
 jobs:
   detect-suspended-schedules:
     name: Detectar crons suspensos
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7

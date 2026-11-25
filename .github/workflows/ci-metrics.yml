@@ -28,7 +28,7 @@ concurrency:
 jobs:
   metrics:
     name: Gerar relatório de métricas de CI
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

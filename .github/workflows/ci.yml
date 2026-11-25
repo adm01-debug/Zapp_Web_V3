@@ -144,6 +144,12 @@ jobs:
     runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 30
     needs: lockfile
+    env:
+      # Mesmo valor medido como seguro no build e no quality-gate: o heap
+      # default do pool (~2 GB) não sustenta o tsc deste gate (exit 134).
+      # O `quality-gate` roda o MESMO scripts/check-tsc-ratchet.mjs verde
+      # com 4096 e vermelho sem — daí o valor.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - name: Baixar código
         uses: actions/checkout@v7

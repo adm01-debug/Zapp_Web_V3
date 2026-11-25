@@ -2,8 +2,9 @@ name: 🐀 Type Escape Ratchet
 
 # ============================================================
 # Ratchet de `as unknown as` — auditoria 22D (dimensão Tipagem).
-# 197 ocorrências congeladas em scripts/type-escape-baseline.txt:
-# nenhum PR pode aumentar a contagem; quem remover casts baixa a
+# 208 ocorrências congeladas em scripts/type-escape-baseline.txt (era 197;
+# 11 casts entraram por merges sem gate — re-congelado em 25/11/2026).
+# Nenhum PR pode aumentar a contagem; quem remover casts baixa a
 # baseline no mesmo commit (o próprio script imprime o comando).
 # ============================================================
 
@@ -27,7 +28,7 @@ concurrency:
 jobs:
   ratchet:
     name: as unknown as não pode crescer
-    runs-on: ubuntu-latest
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
