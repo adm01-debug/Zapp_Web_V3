@@ -54,6 +54,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Node
+        # Obrigatório no runner self-hosted: o `node` do PATH da VPS é antigo e
+        # não parseia os módulos .mjs deste repo (SyntaxError: Unexpected token {
+        # em scripts/normalize-package-json-input.mjs). No ubuntu-latest isto
+        # vinha de graça com a imagem. Mesma correção já aplicada no codeql.yml.
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       - name: Verify bun.lock is in sync with package.json
         # bun.lock pins some packages from a private GAR registry that is
         # unavailable on CI, so `bun install --frozen-lockfile` always fails
