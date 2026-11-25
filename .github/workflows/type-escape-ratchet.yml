@@ -35,5 +35,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # O node do vps-zapp é antigo e não roda o script (ESM): sem pin o job
+      # morre com "Unexpected token" antes de medir qualquer cast.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       - name: Ratchet
         run: node scripts/check-type-escape-ratchet.mjs
