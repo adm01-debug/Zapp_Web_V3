@@ -22,7 +22,7 @@ name: 🐕 Runner Watchdog
 
 on:
   schedule:
-    # A cada 30 min — watchdog barato, corre em ubuntu-latest.
+    # A cada 30 min — watchdog barato, corre no runner self-hosted.
     - cron: "*/30 * * * *"
   workflow_dispatch: {}
 
@@ -37,7 +37,14 @@ concurrency:
 jobs:
   watchdog:
     name: Detectar runner vps-zapp offline
-    runs-on: ubuntu-latest
+    # Self-hosted (pool vps-zapp). Os minutos do runner GitHub-hosted da
+    # conta estão bloqueados por budget desde 23/11/2026: todo job em
+    # `ubuntu-latest` falhava em ~4s, sem runner e sem steps, com a
+    # anotação "The job was not started because an Actions budget is
+    # preventing further use" — ou seja, o watchdog estava morto em
+    # silêncio, que é exatamente o que ele existe para evitar.
+    # Blind spot residual: pool inteiro fora = watchdog sem onde rodar.
+    runs-on: [Linux, X64, vps-zapp]
     timeout-minutes: 10
     steps:
       - name: Camada 1 — runs presas em queued > 30 min
