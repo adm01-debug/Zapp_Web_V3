@@ -98,7 +98,19 @@ async function auditNoSw(context: BrowserContext, url: string): Promise<SwSnapsh
   await page.waitForTimeout(2000); // idle: garante que nada registra em background
   const first = await snapshot(page, cdpVersions);
 
-  await page.reload({ waitUntil: 'domcontentloaded', timeout: 20_000 });
+  // Firefox do pool self-hosted (bundle ubuntu-20.04, run 45653398601) aborta
+  // o reload com NS_BINDING_ABORTED quando a navegação anterior ainda está
+  // fechando — abortado não produz leitura nenhuma, então repetir não
+  // enfraquece as asserções de "sem SW antes e depois do reload".
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 20_000 });
+      break;
+    } catch (err) {
+      if (attempt >= 3 || !/NS_BINDING_ABORTED/.test(String(err))) throw err;
+      await page.waitForTimeout(1000);
+    }
+  }
   await page.waitForTimeout(2000);
   const second = await snapshot(page, cdpVersions);
 

@@ -320,7 +320,15 @@ test.describe('Auth guard — alternância sessão válida ↔ expirada sem loop
 
       const stepNavs = navs.slice(navsBefore);
       const historyCalls = await readHistoryCallRecorder(page);
-      const authTransitions = countPathTransitions(stepNavs, /^\/auth/);
+      // O `framenavigated` do reload público pode chegar DEPOIS do reset do
+      // recorder no Firefox sob carga (run 45653398601: a etapa abria com um
+      // `/auth` residual e a contagem virava 2 sem existir segundo redirect).
+      // Contamos a partir da primeira entrada na rota protegida, que é
+      // exatamente o trecho que este teste garante — loop real
+      // (rota → /auth → rota → /auth) continua dando 2.
+      const firstRouteIdx = stepNavs.findIndex((nav) => new URL(nav.url).pathname === route);
+      const stepFromRoute = firstRouteIdx >= 0 ? stepNavs.slice(firstRouteIdx) : stepNavs;
+      const authTransitions = countPathTransitions(stepFromRoute, /^\/auth/);
 
       expect(
         stepNavs.some((nav) => new URL(nav.url).pathname === route),
