@@ -860,7 +860,25 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           COUNT=$(find supabase/functions -mindepth 2 -maxdepth 2 -name index.ts | wc -l)
           echo "Boot isolado de $COUNT entrypoints no supabase/edge-runtime:v1.74.0"
+          # Bind mount do workspace NÃO funciona neste fleet: o runner roda
+          # dentro de container (DooD via socket) e o path do workspace resolve
+          # para diretório vazio no host do daemon — em 2026-11-25 isso derrubou
+          # as 122 functions com "could not find an appropriate entrypoint"
+          # (run 45644872028). Mesmo padrão do passo anterior e de
+          # migration-smoke-test.yml:119-134: publica os arquivos num volume
+          # nomeado e monta o volume.
+          VOL="evo-gate6-all-$GITHUB_RUN_ID"
+          docker volume rm "$VOL" >/dev/null 2>&1 || true
+          docker volume create "$VOL" >/dev/null
+          tar -C "$GITHUB_WORKSPACE/supabase/functions" -cf - . \
+            | docker run --rm -i -v "$VOL:/data" alpine:3.19 sh -c 'rm -rf /data/* /data/.* 2>/dev/null || true; tar -xf - -C /data'
+          set +e
           EDGE_RUNTIME_IMAGE=supabase/edge-runtime:v1.74.0 \
           EDGE_BOOT_TIMEOUT_SECONDS=12 \
-          EDGE_BOOT_PARALLELISM=4 \
+          EDGE_BOOT_PARALLELISM=6 \
+          EDGE_FUNCTIONS_VOLUME="$VOL" \
             scripts/check-edge-runtime-functions.sh "$GITHUB_WORKSPACE/supabase/functions"
+          rc=$?
+          set -e
+          docker volume rm "$VOL" >/dev/null 2>&1 || true
+          exit $rc

@@ -8,7 +8,20 @@ parallelism="${EDGE_BOOT_PARALLELISM:-4}"
 log_parent="${RUNNER_TEMP:-/tmp}"
 log_dir="$(mktemp -d "${log_parent%/}/edge-runtime-functions.XXXXXX")"
 
-export functions_mount runtime_image boot_timeout log_dir
+# O fleet vps-zapp* roda DENTRO de um container (Docker-outside-of-Docker via
+# socket), então bind mount de "$GITHUB_WORKSPACE" resolve para um diretório
+# VAZIO no host do daemon (documentado em migration-smoke-test.yml:119-134) e o
+# runtime morre com "could not find an appropriate entrypoint" para TODAS as
+# functions. Com EDGE_FUNCTIONS_VOLUME setado, monta o volume nomeado — que o
+# step do workflow preenche via tar — em vez do caminho local.
+functions_volume="${EDGE_FUNCTIONS_VOLUME:-}"
+if [ -n "$functions_volume" ]; then
+  mount_spec="${functions_volume}:/home/deno/functions:ro"
+else
+  mount_spec="${functions_mount}:/home/deno/functions:ro"
+fi
+
+export functions_mount runtime_image boot_timeout log_dir mount_spec
 
 check_edge_function() {
   local function_dir="$1"
@@ -21,7 +34,7 @@ check_edge_function() {
   set +e
   LC_ALL=C timeout --verbose --signal=TERM --kill-after=3 "$boot_timeout" docker run --rm \
     --name "$container_name" \
-    -v "${functions_mount}:/home/deno/functions:ro" \
+    -v "${mount_spec}" \
     -e SUPABASE_URL=http://localhost:8000 \
     -e SUPABASE_ANON_KEY=test-anon-key \
     -e SUPABASE_SERVICE_ROLE_KEY=test-service-role-key \
