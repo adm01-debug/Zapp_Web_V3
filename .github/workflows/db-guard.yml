@@ -142,14 +142,19 @@ jobs:
           echo "Conectividade OK — rodando a assertion ACL em modo bloqueante."
           node scripts/check-mcp-exec-acl.mjs
 
+      # 2026-11-25 — continue-on-error: a cota de artifacts é da CONTA (~100 repos) e, quando
+      # estoura, o upload derruba o job inteiro — transformando "catálogo vivo publicado" em
+      # vermelho de gate de PR com evidência (log) de que o gate em si passou. O artefato é
+      # conveniência de depuração, não o critério do gate.
       - name: Publicar catálogo vivo
         if: always() && env.META_URL != '' && env.META_TOKEN != ''
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: schema-catalog-live
           path: reports/schema-catalog.live.json
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
   catalog-regen:
     name: Regen schema-catalog.json (somente workflow_dispatch com regen=true)
