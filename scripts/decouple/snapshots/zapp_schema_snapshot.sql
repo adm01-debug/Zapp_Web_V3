@@ -9243,9 +9243,12 @@ BEGIN
     IF array_length(v_reset, 1) > 0 THEN
       v_restore := v_restore || format('ALTER TABLE %I.%I RESET (%s); ', p_schema, p_table, array_to_string(v_reset, ', '));
     END IF;
+    -- O pg_cron interpreta o schedule no fuso cron.timezone (padrão GMT), não no
+    -- TimeZone da sessão: converte o "daqui a 2 min" para esse fuso antes de formatar.
     PERFORM cron.schedule(
       'restore_av_'||p_schema||'_'||p_table,
-      to_char(now()+INTERVAL '2 minutes','MI HH24')||' * * *',
+      to_char((now() AT TIME ZONE coalesce(nullif(current_setting('cron.timezone', true), ''), 'UTC'))
+              + INTERVAL '2 minutes', 'MI HH24')||' * * *',
       v_restore || format('SELECT cron.unschedule(''restore_av_%s_%s'');', p_schema, p_table)
     );
   END IF;
