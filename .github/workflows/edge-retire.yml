@@ -1,0 +1,312 @@
+name: edge-retire
+
+# Tira de produção uma edge function que JÁ foi retirada do repo (precisa estar em
+# RETIRED_FUNCTIONS de infra/edge-deploy/deploy-edge.sh). Motivo: o roteador `main`
+# serve qualquer DIRETÓRIO de /home/deno/functions e o edge-deploy não remove função
+# órfã (o --prune só limpa _shared) — sem este passo a função retirada continua
+# respondendo. Caso de origem: migrate-helper (ADR docs/_archive/migrate-helper-ADR-2026-12-01.md).
+#
+# Nada é apagado: a pasta é MOVIDA para /home/deno/functions/_quarentena/<funcao>-<carimbo>.
+# A quarentena fica DENTRO do volume de propósito: fora do ponto de montagem ela cairia na
+# camada do container e sumiria no restart logo abaixo (seria uma exclusão). Dentro do
+# volume ela não é servida: o roteador só aceita nome de função que casa com
+# /^[a-z][a-z0-9-]*$/ (`_quarentena` → 400) e só olha o 1º segmento do caminho; o
+# deploy-edge.sh só conta pastas com index.ts no 1º nível (não vira ORPHAN).
+#
+# Segredos: o diagnóstico informa só SE a env existe e se está vazia — o valor nunca é
+# impresso (as listas de env vão direto para o awk). Sem `set -x` em nenhum passo.
+# O restart de supabase_functions dura segundos — o mesmo que o edge-deploy faz em todo
+# deploy (--restart); por isso divide o grupo de concorrência com ele.
+
+on:
+  workflow_dispatch:
+    inputs:
+      funcao:
+        description: 'Função a tirar do volume (precisa estar em RETIRED_FUNCTIONS do deploy-edge.sh)'
+        required: true
+        default: migrate-helper
+        type: string
+      confirmar:
+        description: 'Digite RETIRAR para confirmar (reinicia o supabase_functions por alguns segundos)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps-v3
+  cancel-in-progress: false
+
+jobs:
+  retire:
+    name: Retirar edge function do volume de produção
+    runs-on: [Linux, X64, vps-zapp]
+    timeout-minutes: 15
+    env:
+      FUNCAO: ${{ inputs.funcao }}
+      CONFIRMAR: ${{ inputs.confirmar }}
+      SERVICE: supabase_functions
+      VOLUME_PATH: /home/deno/functions
+      BASE_URL: ${{ secrets.SUPABASE_URL || 'https://supabase.atomicabr.com.br' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validar entrada (confirmação + função em RETIRED_FUNCTIONS)
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRMAR" != "RETIRAR" ]; then
+            echo "::error::confirmar precisa ser exatamente RETIRAR — nada foi feito."
+            exit 1
+          fi
+          if ! printf '%s' "$FUNCAO" | grep -Eqx '[a-z][a-z0-9-]{0,63}'; then
+            echo "::error::nome de função inválido — nada foi feito."
+            exit 1
+          fi
+          linhas=$(grep -cE '^RETIRED_FUNCTIONS=\(' infra/edge-deploy/deploy-edge.sh || true)
+          if [ "$linhas" != "1" ]; then
+            echo "::error::RETIRED_FUNCTIONS não encontrada (ou duplicada) em infra/edge-deploy/deploy-edge.sh."
+            exit 1
+          fi
+          lista=$(grep -E '^RETIRED_FUNCTIONS=\(' infra/edge-deploy/deploy-edge.sh | sed -E 's/^RETIRED_FUNCTIONS=\(([^)]*)\).*/\1/')
+          if ! tr ' ' '\n' <<<"$lista" | grep -qx "$FUNCAO"; then
+            echo "::error::'$FUNCAO' não está em RETIRED_FUNCTIONS ($lista) — só função retirada com ADR pode sair do volume."
+            exit 1
+          fi
+          if [ -e "supabase/functions/$FUNCAO" ]; then
+            echo "::error::'$FUNCAO' ainda existe no repo — o próximo edge-deploy a recolocaria."
+            exit 1
+          fi
+          # Env de acesso exclusiva da função (removida do serviço junto com a pasta).
+          case "$FUNCAO" in
+            migrate-helper) ENV_ALVO=MIGRATE_HELPER_ACCESS_KEY ;;
+            *) ENV_ALVO="" ;;
+          esac
+          {
+            echo "ENV_ALVO=$ENV_ALVO"
+            echo "CARIMBO=$(date -u +%Y%m%dT%H%M%SZ)"
+          } >> "$GITHUB_ENV"
+          echo "OK: '$FUNCAO' está em RETIRED_FUNCTIONS e fora do repo."
+
+      - name: Diagnóstico (sem imprimir segredo)
+        env:
+          ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          C=$(docker ps --filter "name=${SERVICE}" --format '{{.Names}}' | head -1 || true)
+          if [ -z "$C" ]; then echo "::error::container ${SERVICE} não encontrado."; exit 1; fi
+          echo "container: $C"
+
+          # Estado da env SEM o valor: as listas vão direto para o awk.
+          env_estado() {
+            awk -v alvo="$1" '{
+              i = index($0, "="); n = (i ? substr($0, 1, i - 1) : $0)
+              if (n == alvo) { f = 1; if (i && length(substr($0, i + 1)) > 0) v = 1 }
+            } END { if (!f) print "ausente"; else if (v) print "preenchida"; else print "vazia" }'
+          }
+          if [ -n "$ENV_ALVO" ]; then
+            ENV_SPEC=$(docker service inspect "$SERVICE" --format '{{range .Spec.TaskTemplate.ContainerSpec.Env}}{{println .}}{{end}}' | env_estado "$ENV_ALVO")
+            ENV_CONT=$(docker inspect "$C" --format '{{range .Config.Env}}{{println .}}{{end}}' | env_estado "$ENV_ALVO")
+          else
+            ENV_SPEC="n/a"; ENV_CONT="n/a"
+          fi
+
+          # A quarentena precisa ficar num ponto de montagem (persistente).
+          MONTAGENS=$(docker inspect "$C" --format '{{range .Mounts}}{{.Type}} {{.Destination}}{{println}}{{end}}')
+          echo "montagens (tipo destino):"; printf '%s\n' "$MONTAGENS" | sed '/^$/d; s/^/  /'
+          PERSISTENTE=nao
+          while read -r _tipo dest; do
+            [ -z "${dest:-}" ] && continue
+            if [ "$VOLUME_PATH" = "$dest" ] || [ "${VOLUME_PATH#"$dest"/}" != "$VOLUME_PATH" ]; then PERSISTENTE=sim; fi
+          done <<<"$MONTAGENS"
+
+          PASTA=nao; HASH="-"; REFERENCIA_ENV="-"
+          if docker exec "$C" sh -c "[ -d '$VOLUME_PATH/$FUNCAO' ]"; then
+            PASTA=sim
+            HASH=$(docker exec "$C" sh -c "sha256sum '$VOLUME_PATH/$FUNCAO/index.ts' 2>/dev/null" | cut -c1-12 || true)
+            echo "arquivos da pasta (só nomes):"
+            docker exec "$C" sh -c "cd '$VOLUME_PATH/$FUNCAO' && find . -type f" | sed 's/^/  /'
+            if [ -n "$ENV_ALVO" ]; then
+              if docker exec "$C" sh -c "grep -qF '$ENV_ALVO' '$VOLUME_PATH/$FUNCAO/index.ts'"; then
+                REFERENCIA_ENV="sim (lê a chave da env)"
+              else
+                REFERENCIA_ENV="NÃO (versão antiga — chave fixa no código?)"
+              fi
+            fi
+          fi
+
+          # Resposta ANTES, sem x-access-key (sem a chave a função nunca devolve credencial).
+          # Só o código de erro do corpo é impresso.
+          sonda() {
+            local metodo="$1" fn="$2" out code
+            out="$RUNNER_TEMP/sonda-$fn.json"
+            if [ "$metodo" = POST ]; then
+              code=$(curl -s -o "$out" -w '%{http_code}' --max-time 15 -X POST \
+                -H "Authorization: Bearer ${ANON_KEY}" -H "apikey: ${ANON_KEY}" \
+                -H 'Content-Type: application/json' --data '{}' \
+                "${BASE_URL%/}/functions/v1/$fn" || true)
+            else
+              code=$(curl -s -o "$out" -w '%{http_code}' --max-time 15 "${BASE_URL%/}/functions/v1/$fn" || true)
+            fi
+            local erro
+            erro=$(grep -oE '"(error|code)" *: *"[a-z_]+"' "$out" 2>/dev/null | head -1 | sed -E 's/.*"([a-z_]+)"$/\1/' || true)
+            rm -f "$out"
+            echo "${code:-000} ${erro:--}"
+          }
+          if [ -z "${ANON_KEY:-}" ]; then echo "::error::secret SUPABASE_ANON_KEY ausente — sem como provar o 404 depois."; exit 1; fi
+          read -r ANTES_CODE ANTES_ERRO <<<"$(sonda POST "$FUNCAO")"
+          read -r HC_ANTES_CODE _ <<<"$(sonda GET health-check)"
+
+          {
+            echo "CONTAINER=$C"
+            echo "ENV_SPEC=$ENV_SPEC"
+            echo "PASTA=$PASTA"
+            echo "PERSISTENTE=$PERSISTENTE"
+            echo "HASH=$HASH"
+          } >> "$GITHUB_ENV"
+
+          {
+            echo "## edge-retire — \`$FUNCAO\`"
+            echo
+            echo "### Diagnóstico (antes)"
+            echo "| Item | Resultado |"
+            echo "|---|---|"
+            echo "| env \`${ENV_ALVO:-n/a}\` no serviço (spec) | $ENV_SPEC |"
+            echo "| env \`${ENV_ALVO:-n/a}\` no container em execução | $ENV_CONT |"
+            echo "| pasta \`$VOLUME_PATH/$FUNCAO\` no volume | $PASTA |"
+            echo "| sha256 (12) do index.ts no volume | \`$HASH\` |"
+            echo "| código referencia a env | $REFERENCIA_ENV |"
+            echo "| \`$VOLUME_PATH\` em ponto de montagem | $PERSISTENTE |"
+            echo "| POST /functions/v1/$FUNCAO (anon, sem x-access-key) | HTTP $ANTES_CODE \`$ANTES_ERRO\` |"
+            echo "| GET /functions/v1/health-check | HTTP $HC_ANTES_CODE |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "env spec=$ENV_SPEC container=$ENV_CONT | pasta=$PASTA hash=$HASH | persistente=$PERSISTENTE | antes: POST=$ANTES_CODE ($ANTES_ERRO) health-check=$HC_ANTES_CODE"
+
+      - name: Mover a pasta para a quarentena (sem apagar)
+        run: |
+          set -euo pipefail
+          if [ "$PASTA" != "sim" ]; then
+            echo "pasta já ausente no volume — nada a mover."
+            echo "QUARENTENA=-" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          if [ "$PERSISTENTE" != "sim" ]; then
+            echo "::error::$VOLUME_PATH não está num ponto de montagem — mover agora perderia a pasta no restart. Nada foi feito."
+            exit 1
+          fi
+          BASE_Q="$VOLUME_PATH/_quarentena"
+          DEST="$BASE_Q/$FUNCAO-$CARIMBO"
+          docker exec "$CONTAINER" sh -c "set -e; mkdir -p '$BASE_Q'; [ ! -e '$DEST' ]; mv '$VOLUME_PATH/$FUNCAO' '$DEST'"
+          if docker exec "$CONTAINER" sh -c "[ -e '$VOLUME_PATH/$FUNCAO' ]"; then
+            echo "::error::a pasta continua em $VOLUME_PATH/$FUNCAO depois do mv."
+            exit 1
+          fi
+          H2=$(docker exec "$CONTAINER" sh -c "sha256sum '$DEST/index.ts' 2>/dev/null" | cut -c1-12 || true)
+          if [ "$HASH" != "-" ] && [ "$H2" != "$HASH" ]; then
+            echo "::error::hash na quarentena ($H2) difere do original ($HASH)."
+            exit 1
+          fi
+          echo "QUARENTENA=$DEST" >> "$GITHUB_ENV"
+          echo "movida: $VOLUME_PATH/$FUNCAO → $DEST (hash $H2)"
+
+      - name: Remover a env de acesso do serviço / recarregar o roteador
+        run: |
+          set -euo pipefail
+          if [ -n "$ENV_ALVO" ] && [ "$ENV_SPEC" != "ausente" ]; then
+            docker service update --env-rm "$ENV_ALVO" "$SERVICE"
+            ACAO="env \`$ENV_ALVO\` removida do serviço (service update reiniciou o container)"
+          else
+            docker service update --force "$SERVICE"
+            ACAO="sem env a remover — \`docker service update --force\` para recarregar o roteador"
+          fi
+          echo "ACAO=$ACAO" >> "$GITHUB_ENV"
+          echo "$ACAO"
+
+      - name: Verificar (serviço saudável, 404 da função retirada, health-check)
+        env:
+          ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          REPLICAS="-"
+          for _ in $(seq 1 24); do
+            REPLICAS=$(docker service ls --filter "name=${SERVICE}" --format '{{.Name}} {{.Replicas}}' | awk -v s="$SERVICE" '$1 == s { print $2 }')
+            atual=${REPLICAS%%/*}; desejado=${REPLICAS#*/}; desejado=${desejado%% *}
+            if [ -n "$atual" ] && [ "$atual" != "0" ] && [ "$atual" = "$desejado" ]; then break; fi
+            sleep 5
+          done
+          echo "réplicas: $REPLICAS"
+
+          C=$(docker ps --filter "name=${SERVICE}" --format '{{.Names}}' | head -1 || true)
+          PASTA_DEPOIS="?"; QUAR_OK="-"; ENV_DEPOIS="?"
+          if [ -n "$C" ]; then
+            if docker exec "$C" sh -c "[ -e '$VOLUME_PATH/$FUNCAO' ]"; then PASTA_DEPOIS=sim; else PASTA_DEPOIS=nao; fi
+            if [ "$QUARENTENA" != "-" ]; then
+              if docker exec "$C" sh -c "[ -f '$QUARENTENA/index.ts' ]"; then QUAR_OK="sim (sobreviveu ao restart)"; else QUAR_OK="NÃO"; fi
+            fi
+          fi
+          if [ -n "$ENV_ALVO" ]; then
+            ENV_DEPOIS=$(docker service inspect "$SERVICE" --format '{{range .Spec.TaskTemplate.ContainerSpec.Env}}{{println .}}{{end}}' \
+              | awk -v alvo="$ENV_ALVO" '{ i = index($0, "="); n = (i ? substr($0, 1, i - 1) : $0); if (n == alvo) f = 1 } END { print (f ? "presente" : "ausente") }')
+          else
+            ENV_DEPOIS="n/a"
+          fi
+
+          sonda() {
+            local metodo="$1" fn="$2" out code
+            out="$RUNNER_TEMP/sonda-$fn.json"
+            if [ "$metodo" = POST ]; then
+              code=$(curl -s -o "$out" -w '%{http_code}' --max-time 15 -X POST \
+                -H "Authorization: Bearer ${ANON_KEY}" -H "apikey: ${ANON_KEY}" \
+                -H 'Content-Type: application/json' --data '{}' \
+                "${BASE_URL%/}/functions/v1/$fn" || true)
+            else
+              code=$(curl -s -o "$out" -w '%{http_code}' --max-time 15 "${BASE_URL%/}/functions/v1/$fn" || true)
+            fi
+            local erro
+            erro=$(grep -oE '"(error|code)" *: *"[a-z_]+"' "$out" 2>/dev/null | head -1 | sed -E 's/.*"([a-z_]+)"$/\1/' || true)
+            rm -f "$out"
+            echo "${code:-000} ${erro:--}"
+          }
+
+          # O edge-runtime leva alguns segundos para subir depois do restart.
+          HC_CODE=000
+          for _ in $(seq 1 24); do
+            read -r HC_CODE _ <<<"$(sonda GET health-check)"
+            case "$HC_CODE" in 2??) break ;; esac
+            sleep 5
+          done
+          DEPOIS_CODE=000; DEPOIS_ERRO=-
+          for _ in $(seq 1 6); do
+            read -r DEPOIS_CODE DEPOIS_ERRO <<<"$(sonda POST "$FUNCAO")"
+            case "$DEPOIS_CODE" in 000|502|503|504) sleep 5 ;; *) break ;; esac
+          done
+
+          FALHA=0
+          if [ "$DEPOIS_CODE" != "404" ] || [ "$DEPOIS_ERRO" != "function_not_found" ]; then FALHA=1; fi
+          case "$HC_CODE" in 2??) ;; *) FALHA=1 ;; esac
+          if [ "$PASTA_DEPOIS" != "nao" ]; then FALHA=1; fi
+          if [ "$QUAR_OK" = "NÃO" ]; then FALHA=1; fi
+          if [ "$ENV_DEPOIS" = "presente" ]; then FALHA=1; fi
+
+          {
+            echo
+            echo "### Ação"
+            echo "- pasta: $( [ "$QUARENTENA" = "-" ] && echo "já estava ausente — nada movido" || echo "movida para \`$QUARENTENA\` (nada apagado)")"
+            echo "- serviço: $ACAO"
+            echo
+            echo "### Verificação (depois)"
+            echo "| Item | Resultado |"
+            echo "|---|---|"
+            echo "| réplicas \`$SERVICE\` | $REPLICAS |"
+            echo "| pasta \`$VOLUME_PATH/$FUNCAO\` | $PASTA_DEPOIS |"
+            echo "| quarentena com index.ts | $QUAR_OK |"
+            echo "| env \`${ENV_ALVO:-n/a}\` no serviço | $ENV_DEPOIS |"
+            echo "| POST /functions/v1/$FUNCAO | HTTP $DEPOIS_CODE \`$DEPOIS_ERRO\` (esperado 404 \`function_not_found\`) |"
+            echo "| GET /functions/v1/health-check | HTTP $HC_CODE (esperado 2xx) |"
+            echo
+            if [ "$FALHA" = "0" ]; then echo "**Resultado: OK — \`$FUNCAO\` fora de produção.**"; else echo "**Resultado: FALHOU — ver tabela acima.**"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "depois: pasta=$PASTA_DEPOIS quarentena=$QUAR_OK env=$ENV_DEPOIS POST=$DEPOIS_CODE ($DEPOIS_ERRO) health-check=$HC_CODE"
+          exit "$FALHA"
