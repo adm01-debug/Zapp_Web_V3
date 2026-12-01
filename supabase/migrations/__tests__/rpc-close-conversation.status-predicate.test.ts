@@ -36,7 +36,7 @@ Deno.test("115531: o espelho de status tem predicado de status (o defeito era a 
   );
   assert(update !== null, "nao encontrei o UPDATE do espelho de status");
 
-  const predicado = update![1];
+  const predicado = update[1];
   assertMatch(
     predicado,
     /AND\s+status\s+IS\s+DISTINCT\s+FROM\s+'arquivada'/i,

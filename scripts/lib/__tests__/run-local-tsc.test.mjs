@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import {
+  DEFAULT_TSC_HEAP_MB,
   DEFAULT_TSC_MAX_BUFFER,
   DEFAULT_TSC_TIMEOUT_MS,
   parseTypeScriptDiagnostics,
   runLocalTsc,
   TypeScriptInvocationError,
+  withTscHeapLimit,
 } from '../run-local-tsc.mjs';
 import { evaluateRatchet, executeRatchet, isMainModule } from '../../check-tsc-ratchet.mjs';
 
@@ -420,4 +422,27 @@ test('entrypoint reconhece invocação por symlink via realpath', (context) => {
   }
 
   assert.equal(isMainModule(symlinkPath, targetPath), true);
+});
+
+test('invocação fixa o teto de heap do tsc (SIGABRT por falta de heap no runner hospedado)', () => {
+  let invocation;
+  runLocalTsc({
+    env: { PATH: '/usr/bin' },
+    resolveTscImpl: resolveFakeTsc,
+    spawnSyncImpl: (command, args, options) => {
+      invocation = { options };
+      return { status: 0, stdout: '', stderr: '' };
+    },
+  });
+
+  assert.equal(invocation.options.env.NODE_OPTIONS, `--max-old-space-size=${DEFAULT_TSC_HEAP_MB}`);
+  assert.equal(invocation.options.env.PATH, '/usr/bin');
+});
+
+test('teto de heap preserva NODE_OPTIONS do chamador e não sobrescreve teto explícito', () => {
+  assert.deepEqual(withTscHeapLimit({ NODE_OPTIONS: '--enable-source-maps' }), {
+    NODE_OPTIONS: `--enable-source-maps --max-old-space-size=${DEFAULT_TSC_HEAP_MB}`,
+  });
+  const explicit = { NODE_OPTIONS: '--max-old-space-size=8192' };
+  assert.equal(withTscHeapLimit(explicit), explicit);
 });
