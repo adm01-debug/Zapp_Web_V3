@@ -90,8 +90,11 @@ Deno.test("Resposta: contadores processed/succeeded/failed/abandoned", () => {
   }
 });
 
-Deno.test("Logs: marca dlq-reprocess com identificadores chave", () => {
-  assertMatch(SOURCE, /\[dlq-reprocess\]/);
+// Desde o logger estruturado (#1533/#1535) o prefixo "[dlq-reprocess]" virou o campo
+// `service` do JSON (getLogger) — nenhum consumidor dependia do prefixo.
+Deno.test("Logs: logger estruturado com service e identificadores chave", () => {
+  assertMatch(SOURCE, /getLogger\(\s*['"]reprocess-failed-messages['"]\s*\)/);
+  assertMatch(SOURCE, /log\.info\(\s*'processing row',\s*\{[\s\S]*?id: row\.id,[\s\S]*?instance,[\s\S]*?attempt,/);
 });
 
 Deno.test('Reason-aware backoff: usa classifyRetryReason + computeBackoffMsByReason', () => {

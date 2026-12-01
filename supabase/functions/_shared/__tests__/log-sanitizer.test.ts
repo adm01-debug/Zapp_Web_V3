@@ -30,6 +30,22 @@ function withEnv(values: Record<string, string>, fn: () => void) {
   }
 }
 
+// O Logger delega ao logger estruturado (_shared/logger.ts, #1533/#1535):
+// info → console.info, warn/error → console.error. Captura TODOS os canais do
+// console para que um vazamento por qualquer um deles seja pego.
+function captureConsole(fn: () => void): string {
+  const methods = ["log", "info", "warn", "error", "debug"] as const;
+  const originals = methods.map((m) => console[m]);
+  const captured: string[] = [];
+  for (const m of methods) console[m] = (...args: unknown[]) => { captured.push(args.map(String).join(" ")); };
+  try {
+    fn();
+  } finally {
+    methods.forEach((m, i) => { console[m] = originals[i]; });
+  }
+  return captured.join("\n");
+}
+
 Deno.test("redactSecrets removes WEBHOOK_SHARED_SECRET from messages", () => {
   withEnv({ WEBHOOK_SHARED_SECRET: FAKE_SECRET }, () => {
     const out = redactSecrets(`signature mismatch for ${FAKE_SECRET}`);
@@ -55,36 +71,24 @@ Deno.test("redactSecrets is a no-op when no secrets set", () => {
 
 Deno.test("Logger sanitizes secret embedded in message string", () => {
   withEnv({ EVOLUTION_WEBHOOK_SECRET: FAKE_SECRET }, () => {
-    const captured: string[] = [];
-    const orig = console.log;
-    console.log = (s: string) => captured.push(String(s));
-    try {
+    const blob = captureConsole(() => {
       const log = new Logger("test-fn");
       log.info(`processing with ${FAKE_SECRET}`);
-    } finally {
-      console.log = orig;
-    }
-    const blob = captured.join("\n");
-    assertEquals(blob.includes(FAKE_SECRET), false, "secret leaked to console.log");
+    });
+    assertEquals(blob.includes(FAKE_SECRET), false, "secret leaked to console");
     assertStringIncludes(blob, "***REDACTED***");
   });
 });
 
 Deno.test("Logger sanitizes secret nested in ctx", () => {
   withEnv({ WEBHOOK_SECRET: FAKE_SECRET }, () => {
-    const captured: string[] = [];
-    const orig = console.warn;
-    console.warn = (s: string) => captured.push(String(s));
-    try {
+    const blob = captureConsole(() => {
       const log = new Logger("test-fn");
       log.warn("auth fail", {
         nested: { headers: { "x-webhook-secret": FAKE_SECRET } },
         list: [`token=${FAKE_SECRET}`],
       });
-    } finally {
-      console.warn = orig;
-    }
-    const blob = captured.join("\n");
+    });
     assertEquals(blob.includes(FAKE_SECRET), false, "secret leaked from nested ctx");
     assertStringIncludes(blob, "***REDACTED***");
   });
@@ -92,16 +96,10 @@ Deno.test("Logger sanitizes secret nested in ctx", () => {
 
 Deno.test("Logger ignores trivially-short env values (no false positives)", () => {
   withEnv({ WEBHOOK_SECRET: "true" }, () => {
-    const captured: string[] = [];
-    const orig = console.log;
-    console.log = (s: string) => captured.push(String(s));
-    try {
+    const blob = captureConsole(() => {
       const log = new Logger("test-fn");
       log.info("status is true and ok");
-    } finally {
-      console.log = orig;
-    }
-    const blob = captured.join("\n");
+    });
     // 'true' should NOT be redacted (length < 12 threshold)
     assert(blob.includes("true"), "short env value should not trigger redaction");
   });
