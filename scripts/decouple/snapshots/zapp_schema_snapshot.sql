@@ -51121,26 +51121,6 @@ CREATE OR REPLACE VIEW zapp.evolution_webhook_events_v2 WITH (security_invoker='
 
 
 
-CREATE OR REPLACE VIEW zapp.evolution_webhook_events_v2_2026_10 WITH (security_invoker='true') AS
- SELECT evolution_webhook_events_v2_2026_10.id,
-    evolution_webhook_events_v2_2026_10.event_type,
-    evolution_webhook_events_v2_2026_10.instance_name,
-    evolution_webhook_events_v2_2026_10.remote_jid,
-    evolution_webhook_events_v2_2026_10.from_me,
-    evolution_webhook_events_v2_2026_10.message_type,
-    evolution_webhook_events_v2_2026_10.push_name,
-    evolution_webhook_events_v2_2026_10.payload,
-    evolution_webhook_events_v2_2026_10.processed,
-    evolution_webhook_events_v2_2026_10.processed_at,
-    evolution_webhook_events_v2_2026_10.error_message,
-    evolution_webhook_events_v2_2026_10.status,
-    evolution_webhook_events_v2_2026_10.retry_count,
-    evolution_webhook_events_v2_2026_10.created_at
-   FROM evo.evolution_webhook_events_v2_2026_10;
-
-
-
-
 CREATE OR REPLACE VIEW zapp.evolution_webhook_events_v2_2026_11 WITH (security_invoker='true') AS
  SELECT evolution_webhook_events_v2_2026_11.id,
     evolution_webhook_events_v2_2026_11.event_type,
