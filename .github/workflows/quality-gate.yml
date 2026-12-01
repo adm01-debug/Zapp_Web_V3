@@ -111,6 +111,10 @@ jobs:
       # está em 0 erros e o job "Gates TypeScript" do ci.yml já passa hospedado — a justificativa
       # antiga (GAR registry indisponível) não se sustenta mais.
       - name: Type Check (blocking)
+        # tsc passa de 2 GB de heap; no runner de repo privado o teto padrão do Node
+        # (~1/4 da RAM) estoura com "heap out of memory" (exit 134). Mesmo teto do run-local-tsc.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: bunx tsc --noEmit -p tsconfig.app.json
 
       - name: Cluster typecheck ratchet — blocking (crm-sales, queues, observability, inbox-core)

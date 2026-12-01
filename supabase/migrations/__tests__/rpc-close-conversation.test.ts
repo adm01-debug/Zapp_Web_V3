@@ -44,7 +44,7 @@ Deno.test("105300: identidade vem de auth.uid(), nunca de parametro do cliente",
     /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+zapp\.rpc_close_conversation\s*\(([\s\S]*?)\)\s*\n?\s*RETURNS/i,
   );
   assert(assinatura !== null, "nao consegui ler a assinatura da funcao");
-  const params = assinatura![1];
+  const params = assinatura[1];
   assert(!/p_(?:closed_by|performed_by|user_id|profile_id)/i.test(params), `assinatura expoe identidade: ${params}`);
 });
 
