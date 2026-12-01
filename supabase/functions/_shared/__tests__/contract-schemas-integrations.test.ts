@@ -89,10 +89,10 @@ const MATRICES: IntegrationCase[] = [
       { rows: [{ name: "João", phone: "5511999999999" }] },
       { rows: [{ a: 1 }, { b: 2 }], workspace_id: "wpp2" },
     ],
-    extraPass: [
-      { rows: [{ name: "João" }], extra: true, source: "csv-upload" }, // extras passam
-    ],
+    extraPass: [],
     invalid: [
+      // .strict() desde #1541; o front (ContactImportDialog.tsx) envia só { rows }.
+      { label: "campo extra desconhecido FALHA (strict)", payload: { rows: [{ name: "João" }], extra: true, source: "csv-upload" } },
       { label: "rows ausente", payload: {}, expectPath: "rows" },
       { label: "rows vazio", payload: { rows: [] }, expectPath: "rows" },
       { label: "rows com tipo errado", payload: { rows: "nope" }, expectPath: "rows" },
@@ -186,11 +186,16 @@ const MATRICES: IntegrationCase[] = [
     valid: [
       { action: "pause", instance: "wpp2", minutes: 30 },
       { action: "list", limit: 50 },
+      // payloads reais do admin (AdminInstancePausesPage.tsx:58, IncidentDetailDialog.tsx:84-99)
+      { action: "pause", instance: "wpp2", minutes: 15, reason: "manutenção" },
+      { action: "recent_events", instance: "wpp2", since_minutes: 60, limit: 50 },
+      { action: "mark_investigated", pause_id: "8b0c6f2e-1d2a-4c3b-9e4f-5a6b7c8d9e0f", notes: null },
+      { action: "mark_investigated", pause_id: "8b0c6f2e-1d2a-4c3b-9e4f-5a6b7c8d9e0f", notes: "token renovado" },
     ],
-    extraPass: [
-      { action: "pause", instance: "wpp2", reason: "manutenção", since_minutes: 60 }, // extras passam
-    ],
+    extraPass: [],
     invalid: [
+      { label: "campo extra desconhecido FALHA (strict)", payload: { action: "pause", instance: "wpp2", foo: 1 } },
+      { label: "since_minutes acima de 1440", payload: { action: "recent_events", since_minutes: 99999 }, expectPath: "since_minutes" },
       { label: "action ausente", payload: {}, expectPath: "action" },
       { label: "action vazia", payload: { action: "" }, expectPath: "action" },
       { label: "minutes acima de 1440", payload: { action: "pause", minutes: 99999 }, expectPath: "minutes" },
