@@ -9243,9 +9243,12 @@ BEGIN
     IF array_length(v_reset, 1) > 0 THEN
       v_restore := v_restore || format('ALTER TABLE %I.%I RESET (%s); ', p_schema, p_table, array_to_string(v_reset, ', '));
     END IF;
+    -- O pg_cron interpreta o schedule no fuso cron.timezone (padrão GMT), não no
+    -- TimeZone da sessão: converte o "daqui a 2 min" para esse fuso antes de formatar.
     PERFORM cron.schedule(
       'restore_av_'||p_schema||'_'||p_table,
-      to_char(now()+INTERVAL '2 minutes','MI HH24')||' * * *',
+      to_char((now() AT TIME ZONE coalesce(nullif(current_setting('cron.timezone', true), ''), 'UTC'))
+              + INTERVAL '2 minutes', 'MI HH24')||' * * *',
       v_restore || format('SELECT cron.unschedule(''restore_av_%s_%s'');', p_schema, p_table)
     );
   END IF;
@@ -51114,26 +51117,6 @@ CREATE OR REPLACE VIEW zapp.evolution_webhook_events_v2 WITH (security_invoker='
     evolution_webhook_events_v2.retry_count,
     evolution_webhook_events_v2.created_at
    FROM evo.evolution_webhook_events_v2;
-
-
-
-
-CREATE OR REPLACE VIEW zapp.evolution_webhook_events_v2_2026_10 WITH (security_invoker='true') AS
- SELECT evolution_webhook_events_v2_2026_10.id,
-    evolution_webhook_events_v2_2026_10.event_type,
-    evolution_webhook_events_v2_2026_10.instance_name,
-    evolution_webhook_events_v2_2026_10.remote_jid,
-    evolution_webhook_events_v2_2026_10.from_me,
-    evolution_webhook_events_v2_2026_10.message_type,
-    evolution_webhook_events_v2_2026_10.push_name,
-    evolution_webhook_events_v2_2026_10.payload,
-    evolution_webhook_events_v2_2026_10.processed,
-    evolution_webhook_events_v2_2026_10.processed_at,
-    evolution_webhook_events_v2_2026_10.error_message,
-    evolution_webhook_events_v2_2026_10.status,
-    evolution_webhook_events_v2_2026_10.retry_count,
-    evolution_webhook_events_v2_2026_10.created_at
-   FROM evo.evolution_webhook_events_v2_2026_10;
 
 
 
