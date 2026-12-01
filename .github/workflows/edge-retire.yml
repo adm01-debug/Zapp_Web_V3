@@ -35,7 +35,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-vps-v3
+  # Fila própria das edge functions (edge-deploy + edge-retire mexem no mesmo volume
+  # /home/deno/functions). Antes dividia o grupo deploy-vps-v3 com o deploy do app web:
+  # o GitHub guarda só 1 run pendente por grupo e cancela o pendente anterior, então
+  # dois merges seguidos cancelavam o edge-deploy em silêncio (01/12: runs 46682453187,
+  # 46682475974, 46665955104). O app web não toca supabase_functions nem o volume.
+  # Dentro desta fila, cancelar um edge-deploy pendente é inofensivo: o seguinte
+  # reconcilia o volume com a main inteira.
+  group: deploy-vps-edge
   cancel-in-progress: false
 
 jobs:
