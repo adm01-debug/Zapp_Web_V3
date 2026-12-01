@@ -32,7 +32,7 @@ Deno.test('o check LIVE existe e tem as três guardas (escopo, vacuidade, baseli
   const semComentario = sql.replace(/--[^\n]*/g, '');
   const depoisDoDo = semComentario.slice(semComentario.indexOf('DO $$'));
   exigir(
-    !/:\'baseline\'/.test(depoisDoDo),
+    !/:'baseline'/.test(depoisDoDo),
     "o SQL ainda interpola :'baseline' DENTRO do DO — o psql nao faz isso e o passo morre com syntax error (era o defeito)",
   );
 });

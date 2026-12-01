@@ -65,3 +65,18 @@ jobs:
         uses: github/codeql-action/analyze@v4.38.2
         with:
           category: "/language:${{ matrix.language }}"
+          # Repo privado sem Code Security: a API de code scanning responde 403
+          # ("Code scanning is not enabled") e o upload derrubava este check
+          # obrigatório em todo PR. Sem upload a análise continua rodando (erro de
+          # extração/consulta ainda reprova o job) e os achados vão para o resumo.
+          upload: ${{ github.event.repository.private && 'never' || 'always' }}
+          output: sarif-results
+
+      - name: Resumo dos achados (repo privado, sem upload)
+        if: github.event.repository.private
+        run: |
+          set -eu  # sem pipefail: o head corta a lista e o SIGPIPE do jq não pode reprovar
+          total=$(jq -s '[.[].runs[].results[]] | length' sarif-results/*.sarif)
+          echo "### CodeQL: ${total} achado(s) (sem upload — repo privado sem Code Scanning)" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.runs[].results[] | "- \(.ruleId) — \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)"' sarif-results/*.sarif \
+            | head -100 >> "$GITHUB_STEP_SUMMARY"
