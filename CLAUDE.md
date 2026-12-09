@@ -247,7 +247,7 @@ ou de ligar algo intencionalmente desligado.
 |------|-----------|-----------|-------------|
 | 2026-08-20 | Bundle público dos 3 hosts embutia **anon key inválida** → 401 em auth e dados (`PGRST301`, `Unauthorized` no Kong) | Secret GitHub `VITE_SUPABASE_PUBLISHABLE_KEY` continha anon key de **outro ambiente** (assinada com JWT_SECRET diferente; Kong e PostgREST recusavam). `client.ts` já era defensivo — a falha foi de **config de env**, que teste de código não pega | Secret corrigido via `gh secret set` + redeploy (run 32421024974). Guard reforçado (commit 3fcc3223): `bundle-secret-guard.yml` agora, além de barrar `service_role`, **valida que a anon key é ACEITA pelo Kong** e falha em 401 (`ANON_KEY_REJECTED`). Roda pós-deploy + diário |
 
-> **Domínio ZAPP:** `www.zappweb.app.br` migrado da Vercel → **VPS** (DNS A `<IP-VPS>`; Traefik router `zappweb-www` inline no stack 157). Vercel **aposentada** para o ZAPP; verificado ao vivo em 2026-08-20 que o team `tipromos-projects` não tem mais NENHUM projeto zapp. **Fonte única = VPS.** Não recriar deploy na Vercel para este app.
+> **Domínio ZAPP:** `www.zappweb.app.br` migrado da Vercel → **VPS** (DNS A `<IP-VPS>`; Traefik router `zappweb-www` inline no stack 157). Vercel **aposentada** para o ZAPP; verificado ao vivo em 2026-08-20 que o team `promo-brindes-2027` não tem mais NENHUM projeto zapp. **Fonte única = VPS.** Não recriar deploy na Vercel para este app.
 > **Domínio canônico:** `zapp.atomicabr.com.br` (é o `rel=canonical` do index.html); `zappweb.app.br` e `www.zappweb.app.br` são aliases servindo o MESMO bundle (verificado byte-a-byte em 2026-08-20). Detalhes: `docs/ARQUITETURA_CANONICA.md`.
 
 ---
