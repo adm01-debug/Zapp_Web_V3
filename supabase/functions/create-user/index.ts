@@ -4,6 +4,7 @@ import { createZappAdminClient } from "../_shared/db-client.ts";
 import { parseOrReject } from "../_shared/contract-kit.ts";
 import { CONTRACT_SCHEMAS } from "../_shared/contract-schemas.ts";
 import { getLogger } from "../_shared/logger.ts";
+import { nivelDoChamador, podeAtribuirPapel } from "../_shared/role-rank.ts";
 
 const log = getLogger('create-user');
 
@@ -30,6 +31,32 @@ Deno.serve(async (req) => {
 
     const { email, password, name, nickname, signature, job_title, avatar_url, role, gmail_email, google_services, dropbox_email } = body;
     const sanitizedName = sanitizeString(name) || name;
+
+    // Escalada de privilégio: `requireAdminOrSupervisor` deixa supervisor entrar,
+    // e o papel pedido vinha do corpo sem nenhuma comparação de nível — um
+    // supervisor criava um admin. Só papel de nível abaixo do próprio (ver
+    // _shared/role-rank.ts para a hierarquia e a exceção de admin→admin).
+    const { data: papeisDoChamador, error: papeisError } = await adminClient
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", authed.user.id);
+    if (papeisError) {
+      log.error("Role level check failed", { error: papeisError.message });
+      return errorEnvelope('authorization_check_failed', "Authorization check failed", 500, req);
+    }
+    const nivelChamador = nivelDoChamador((papeisDoChamador ?? []).map((r: { role: string | null }) => r.role));
+    if (!podeAtribuirPapel(nivelChamador, role)) {
+      log.warn("Papel acima do chamador recusado", { callerId: authed.user.id, nivelChamador, role });
+      // Trilha de auditoria da recusa (service role: `authenticated` não grava).
+      const { error: auditError } = await adminClient.from("audit_logs").insert({
+        user_id: authed.user.id,
+        action: "user_create_denied_role_above_caller",
+        entity_type: "auth.users",
+        details: { papel_pedido: role ?? null, nivel_chamador: nivelChamador },
+      });
+      if (auditError) log.error("Falha ao registrar a recusa em audit_logs", { error: auditError.message });
+      return errorEnvelope('papel_acima_do_chamador', "Papel pedido é de nível igual ou acima do seu", 403, req);
+    }
 
     // Create user via admin API
     const { data: newUser, error: createError } = await adminClient.auth.admin.createUser({
