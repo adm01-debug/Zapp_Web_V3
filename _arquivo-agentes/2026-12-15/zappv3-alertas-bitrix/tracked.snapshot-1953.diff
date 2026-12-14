@@ -1,0 +1,78 @@
+diff --git a/supabase/config.toml b/supabase/config.toml
+index f2fc4bbb3..bf1ad3dc8 100644
+--- a/supabase/config.toml
++++ b/supabase/config.toml
+@@ -158,3 +158,8 @@ verify_jwt = false
+ [functions.zapp-notifications-dispatch]
+ verify_jwt = false
+ 
++# Caminho unico de mensagem interna da Promo (colaborador e grupo).
++# Auth propria: requireServiceRoleOrCron (service role OU x-cron-secret).
++[functions.zapp-send-message]
++verify_jwt = false
++
+diff --git a/supabase/functions/_shared/contract-schemas.ts b/supabase/functions/_shared/contract-schemas.ts
+index e19f45a3d..bb920d058 100644
+--- a/supabase/functions/_shared/contract-schemas.ts
++++ b/supabase/functions/_shared/contract-schemas.ts
+@@ -137,6 +137,20 @@ export const EvolutionNotificationDispatcherV1Schema = z.object({
+  * (heartbeat no-op, padrão dos crons do repo) — por isso os campos são
+  * opcionais no gate, mas enums/UUIDs/tipos SÃO validados quando presentes.
+  */
++/**
++ * zapp-send-message@v1 (2026-12-14) — caminho ÚNICO de mensagem interna da Promo.
++ * `to` aceita telefone (com/sem DDI) ou JID de contato/grupo (`...@g.us`).
++ * Substitui o envio por Bitrix24 (im.message.add) dos alertas operacionais.
++ */
++export const ZappSendMessageV1Schema = z.object({
++  to: z.string().min(3, { message: 'to deve ser telefone ou JID' }).max(120),
++  text: z.string().min(1, { message: 'text obrigatório' }).max(4096),
++  instance: z.string().max(80).optional(),
++  delay: z.number().int().min(0).max(60000).optional(),
++  contact_id: z.string().uuid({ message: 'contact_id deve ser UUID' }).optional(),
++  metadata: z.record(z.string(), z.unknown()).optional(),
++}).strict();
++
+ export const ZappNotificationsDispatchV1Schema = z.object({
+   event_type: z.enum(['conversation_mentioned', 'new_message', 'sla_breach']).optional(),
+   conversation_id: z.string().uuid({ message: 'conversation_id deve ser UUID' }).optional(),
+@@ -1285,6 +1299,7 @@ export const InviteUserV1Schema = z.object({
+   "reprocess-failed-messages":  { v1: ReprocessFailedMessagesV1Schema },
+   "evolution-notification-dispatcher": { v1: EvolutionNotificationDispatcherV1Schema },
+   "zapp-notifications-dispatch": { v1: ZappNotificationsDispatchV1Schema },
++  "zapp-send-message": { v1: ZappSendMessageV1Schema },
+   "warroom-monthly-test": { v1: WarroomMonthlyTestV1Schema },
+   "recheck-webhook-signature":  { v1: RecheckWebhookSignatureV1Schema },
+   "webhook-diagnostic":         { v1: WebhookDiagnosticV1Schema },
+diff --git a/supabase/functions/_shared/contract-versions.ts b/supabase/functions/_shared/contract-versions.ts
+index 67c086dbc..fabda13c6 100644
+--- a/supabase/functions/_shared/contract-versions.ts
++++ b/supabase/functions/_shared/contract-versions.ts
+@@ -45,6 +45,7 @@ export const CONTRACTS: Record<string, ContractSpec> = {
+   "instance-pause-control":       { current: "v1", supported: ["v1"] },
+   "evolution-notification-dispatcher": { current: "v1", supported: ["v1"] },
+   "zapp-notifications-dispatch": { current: "v1", supported: ["v1"] },
++  "zapp-send-message": { current: "v1", supported: ["v1"] },
+   "warroom-monthly-test": { current: "v1", supported: ["v1"] },
+   "contacts-import":              { current: "v1", supported: ["v1"] },
+   "voice-copilot-action":         { current: "v1", supported: ["v1"] },
+diff --git a/supabase/functions/evolution-notification-dispatcher/index.ts b/supabase/functions/evolution-notification-dispatcher/index.ts
+index 9ca0cb937..085ebebef 100644
+--- a/supabase/functions/evolution-notification-dispatcher/index.ts
++++ b/supabase/functions/evolution-notification-dispatcher/index.ts
+@@ -260,9 +260,13 @@ async function sendWhatsAppPromo(
+   config: NotifChannelConfig | null,
+ ): Promise<{ ok: boolean; error: string | null }> {
+   const url = (await getSecret('evolution_api_url'))?.replace(/\/+$/, '') ?? '';
+-  const apikey = (await getSecret('evolution_instance_token_wpp2')) ??
+-    (await getSecret('evolution_api_key'));
++  // 2026-12-14: token DA instância antes do token fixo da wpp2 — uma instância
++  // nova (ex.: a oficial para mensagens internas) passa a funcionar só de
++  // existir o segredo evolution_instance_token_<instância> no Vault.
+   const instance = (await getSecret('evolution_instance_name')) ?? 'wpp2';
++  const apikey = (await getSecret(`evolution_instance_token_${instance}`)) ??
++    (await getSecret('evolution_instance_token_wpp2')) ??
++    (await getSecret('evolution_api_key'));
+ 
+   if (!url || !apikey) return { ok: false, error: 'vault: evolution_api_url/evolution_instance_token_wpp2 ausentes' };
+ 
