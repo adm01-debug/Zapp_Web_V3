@@ -159,14 +159,86 @@ async function dispatchBitrix24(entityData: CrmSyncEntityData, log: Logger, req:
   return jsonResponse({ synced: true, provider: "bitrix24", bitrix_lead_id: parsed.result ?? null }, 200, req);
 }
 
-function dispatchCustomCloud(_entityData: CrmSyncEntityData, req: Request): Response {
-  // Stub honesto (SIM-CRM (c) 5 / F4): provider recuperável (CRM 360° histórico),
-  // mas o handler ainda não foi implementado. NUNCA fingir sync.
-  return jsonResponse({ synced: false, reason: "not_implemented", provider: "custom_cloud" }, 200, req);
+/** Campos do lead no CRM proprio (espelho 1:1 de buildBitrixLeadFields). */
+export function buildCustomCloudLeadFields(entityData: CrmSyncEntityData): Record<string, unknown> {
+  return {
+    title: entityData.assunto?.trim() || `Lead WhatsApp ${entityData.phone}`,
+    phone: entityData.phone,
+    channel: entityData.channel,
+    direction: entityData.direction,
+    source: "WhatsApp via ZAPP",
+    summary: entityData.resumo ?? null,
+    sentiment: entityData.sentiment ?? null,
+    message_count: entityData.message_count ?? null,
+    agent_name: entityData.agent_name ?? null,
+    zapp_conversation_id: entityData.zapp_conversation_id ?? null,
+  };
 }
 
-// ─── Handler ─────────────────────────────────────────────────────────────────
+/** Endpoint de ingestao do CRM proprio (F1): nao-secreto, vive em settings.base_url. */
+export function readCustomCloudBaseUrl(settings: Record<string, unknown>): string | null {
+  const raw = settings.base_url;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\/[^\s]+$/i.test(trimmed)) return null;
+  return trimmed;
+}
 
+/** Token do CRM proprio vem de env da edge, NUNCA de settings (regra de ouro SIM-CRM). */
+const CUSTOM_CLOUD_TOKEN_ENV = "CUSTOM_CLOUD_CRM_TOKEN";
+
+async function dispatchCustomCloud(
+  entityData: CrmSyncEntityData,
+  settings: Record<string, unknown>,
+  log: Logger,
+  req: Request,
+): Promise<Response> {
+  const baseUrl = readCustomCloudBaseUrl(settings);
+  if (!baseUrl) {
+    // settings.base_url ausente/invalida: config quebrada (400 honesto, F2).
+    log.warn("custom_cloud enabled but settings.base_url missing");
+    return jsonResponse(
+      { synced: false, reason: "invalid_config", provider: "custom_cloud" },
+      400,
+      req,
+    );
+  }
+  if (entityData.dry_run) {
+    return jsonResponse({ synced: false, reason: "dry_run", provider: "custom_cloud", provider_ready: true }, 200, req);
+  }
+
+  const token = Deno.env.get(CUSTOM_CLOUD_TOKEN_ENV);
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetchWithRetry(`${baseUrl}/api/crm/leads`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ fields: buildCustomCloudLeadFields(entityData) }),
+  }, log);
+
+  const bodyText = await response.text().catch(() => "");
+  let parsed: { id?: unknown; data?: { id?: unknown }; error?: unknown } = {};
+  try {
+    parsed = JSON.parse(bodyText);
+  } catch {
+    // corpo nao-JSON: cai no translate abaixo
+  }
+
+  if (!response.ok || parsed.error) {
+    const t = translateBitrixError(parsed.error ? parsed : bodyText, response.status);
+    log.warn("custom_cloud lead ingest failed", { status: response.status, reason: t.reason });
+    return jsonResponse(
+      { synced: false, reason: t.reason, provider: "custom_cloud", provider_error: t.provider_error },
+      200,
+      req,
+    );
+  }
+
+  const leadId = parsed.id ?? parsed.data?.id ?? null;
+  log.done(200, { provider: "custom_cloud", reason: "synced" });
+  return jsonResponse({ synced: true, provider: "custom_cloud", crm_lead_id: leadId }, 200, req);
+}
 Deno.serve(async (req) => {
   const cors = handleCors(req);
   if (cors) return cors;
@@ -222,7 +294,7 @@ Deno.serve(async (req) => {
       case "bitrix24":
         return await dispatchBitrix24(entityData, log, req);
       case "custom_cloud":
-        return dispatchCustomCloud(entityData, req);
+        return await dispatchCustomCloud(entityData, config.settings, log, req);
       default:
         // F8 — config corrompida (defesa em profundidade; CHECK do DB impede).
         log.error("unknown provider in config", { provider: config.provider });
