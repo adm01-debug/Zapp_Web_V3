@@ -136,6 +136,56 @@ describe('useBitrixApi', () => {
     );
   });
 
+  // Regressão: o hook mandava 'getLead'/'listContacts'/'createDeal'..., que não
+  // existem no enum bitrix-api@v1 e caíam em "Ação não suportada" na edge.
+  const CONTRACT_ACTIONS = [
+    'list', 'get', 'create', 'update', 'delete',
+    'register_call', 'finish_call', 'attach_record',
+    'sync_contacts', 'push_contact', 'create_lead_from_conversation',
+  ];
+
+  it('toda ação enviada existe no enum do contrato bitrix-api@v1', async () => {
+    const { result } = renderHook(() => useBitrixApi());
+    await act(async () => {
+      await result.current.listLeads();
+      await result.current.getLead('1');
+      await result.current.createLead({ title: 'x' });
+      await result.current.updateLead('1', { title: 'x' });
+      await result.current.deleteLead('1');
+      await result.current.listContacts();
+      await result.current.getContact('1');
+      await result.current.createContact({ name: 'x' });
+      await result.current.listDeals();
+      await result.current.getDeal('1');
+      await result.current.createDeal({ title: 'x' });
+      await result.current.registerCall({ phoneNumber: '5511999999999' });
+      await result.current.finishCall('c1');
+      await result.current.attachCallRecord('c1', 'https://x/y.mp3');
+      await result.current.syncContactsFromBitrix();
+      await result.current.pushContactToBitrix('1');
+      await result.current.createLeadFromConversation('1');
+    });
+
+    const actions = mockFunctionsInvoke.mock.calls.map(
+      (call) => (call[1] as { body: { action: string } }).body.action
+    );
+    expect(actions).toHaveLength(17);
+    for (const action of actions) expect(CONTRACT_ACTIONS).toContain(action);
+  });
+
+  it('getLead envia entityId, não id solto', async () => {
+    const { result } = renderHook(() => useBitrixApi());
+    await act(async () => {
+      await result.current.getLead('42');
+    });
+    expect(mockFunctionsInvoke).toHaveBeenCalledWith(
+      'bitrix-api',
+      expect.objectContaining({
+        body: { action: 'get', entityType: 'lead', entityId: '42' },
+      })
+    );
+  });
+
   it('handles invoke error', async () => {
     mockFunctionsInvoke.mockResolvedValue({ data: null, error: { message: 'Network error' } });
     const { result } = renderHook(() => useBitrixApi());
