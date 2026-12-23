@@ -43,37 +43,45 @@ export function useBitrixApi() {
       }
     };
 
+  // Contrato bitrix-api@v1 (contract-schemas.ts): action ∈ list|get|create|update|
+  // delete|register_call|finish_call|attach_record|sync_contacts|push_contact|
+  // create_lead_from_conversation, com entityType/entityId/data/filters. Antes o
+  // hook mandava ações inventadas ('getLead', 'listContacts'...) que caíam em
+  // "Ação não suportada" — só `list` funcionava.
+
   // Leads
   const listLeads = wrap(() => callBitrix('list', { entityType: 'lead' }));
-  const getLead = wrap((id: string) => callBitrix('getLead', { id }));
-  const createLead = wrap((data: Record<string, unknown>) => callBitrix('createLead', data));
-  const updateLead = wrap((id: string, data: Record<string, unknown>) => callBitrix('updateLead', { id, ...data }));
-  const deleteLead = wrap((id: string) => callBitrix('deleteLead', { id }));
+  const getLead = wrap((id: string) => callBitrix('get', { entityType: 'lead', entityId: id }));
+  const createLead = wrap((data: Record<string, unknown>) => callBitrix('create', { entityType: 'lead', data }));
+  const updateLead = wrap((id: string, data: Record<string, unknown>) =>
+    callBitrix('update', { entityType: 'lead', entityId: id, data })
+  );
+  const deleteLead = wrap((id: string) => callBitrix('delete', { entityType: 'lead', entityId: id }));
 
   // Contacts
-  const listContacts = wrap(() => callBitrix('listContacts'));
-  const getContact = wrap((id: string) => callBitrix('getContact', { id }));
-  const createContact = wrap((data: Record<string, unknown>) => callBitrix('createContact', data));
+  const listContacts = wrap(() => callBitrix('list', { entityType: 'contact' }));
+  const getContact = wrap((id: string) => callBitrix('get', { entityType: 'contact', entityId: id }));
+  const createContact = wrap((data: Record<string, unknown>) => callBitrix('create', { entityType: 'contact', data }));
 
   // Deals
-  const listDeals = wrap(() => callBitrix('listDeals'));
-  const getDeal = wrap((id: string) => callBitrix('getDeal', { id }));
-  const createDeal = wrap((data: Record<string, unknown>) => callBitrix('createDeal', data));
+  const listDeals = wrap(() => callBitrix('list', { entityType: 'deal' }));
+  const getDeal = wrap((id: string) => callBitrix('get', { entityType: 'deal', entityId: id }));
+  const createDeal = wrap((data: Record<string, unknown>) => callBitrix('create', { entityType: 'deal', data }));
 
   // Calls
-  const registerCall = wrap((data: Record<string, unknown>) => callBitrix('registerCall', data));
+  const registerCall = wrap((data: Record<string, unknown>) => callBitrix('register_call', { data }));
   const finishCall = wrap((callId: string, data?: Record<string, unknown>) =>
-    callBitrix('finishCall', { callId, ...(data ?? {}) })
+    callBitrix('finish_call', { data: { callId, ...(data ?? {}) } })
   );
   const attachCallRecord = wrap((callId: string, recordUrl: string) =>
-    callBitrix('attachCallRecord', { callId, recordUrl })
+    callBitrix('attach_record', { data: { callId, recordUrl } })
   );
 
   // Sync
-  const syncContactsFromBitrix = wrap(() => callBitrix('syncContacts'));
-  const pushContactToBitrix = wrap((contactId: string) => callBitrix('pushContact', { contactId }));
+  const syncContactsFromBitrix = wrap(() => callBitrix('sync_contacts'));
+  const pushContactToBitrix = wrap((contactId: string) => callBitrix('push_contact', { data: { contactId } }));
   const createLeadFromConversation = wrap((conversationId: string) =>
-    callBitrix('createLeadFromConversation', { conversationId })
+    callBitrix('create_lead_from_conversation', { data: { conversationId } })
   );
 
   return {
