@@ -13,10 +13,36 @@ import { clearCrmConfigCache } from '@/hooks/useSyncToCRM';
 
 type Provider = 'bitrix24' | 'custom_cloud';
 
+/** Formato devolvido por rpc_get_crm_sync_config (jsonb, sem secrets). */
 interface ProviderRow {
-  provider: Provider;
+  provider: string;
   enabled: boolean;
-  settings: Record<string, unknown> | null;
+  settings: Record<string, string> | null;
+}
+
+type JsonObject = Record<string, unknown>;
+
+function asSettingsObject(value: ProviderRow['settings']): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return value;
+}
+
+/** rpc_get_crm_sync_config devolve jsonb[] — normaliza sem cast de ponte. */
+function parseProviderRows(data: unknown): ProviderRow[] {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap((row) => {
+    if (!row || typeof row !== 'object') return [];
+    const r = row as ProviderRow;
+    if (typeof r.provider !== 'string' || typeof r.enabled !== 'boolean') return [];
+    let settings: Record<string, string> | null = null;
+    if (r.settings && typeof r.settings === 'object' && !Array.isArray(r.settings)) {
+      settings = {};
+      for (const [k, v] of Object.entries(r.settings)) {
+        if (typeof v === 'string') settings[k] = v;
+      }
+    }
+    return [{ provider: r.provider, enabled: r.enabled, settings }];
+  });
 }
 
 /**
@@ -47,9 +73,7 @@ export function BitrixIntegrationView() {
   const loadConfig = useCallback(async () => {
     setLoadingConfig(true);
     try {
-      const { data, error } = await (
-        supabase.rpc as unknown as (fn: string) => Promise<{ data: unknown; error: unknown }>
-      )('rpc_get_crm_sync_config');
+      const { data, error } = await supabase.rpc('rpc_get_crm_sync_config');
       if (error) throw error;
 
       const rows = (Array.isArray(data) ? data : []) as ProviderRow[];
@@ -75,12 +99,7 @@ export function BitrixIntegrationView() {
   }, [loadConfig]);
 
   const saveProvider = async (provider: Provider, enabled: boolean, settings: Record<string, unknown>) => {
-    const { error } = await (
-      supabase.rpc as unknown as (
-        fn: string,
-        args: Record<string, unknown>,
-      ) => Promise<{ data: unknown; error: unknown }>
-    )('rpc_upsert_crm_sync_config', {
+    const { error } = await supabase.rpc('rpc_upsert_crm_sync_config', {
       p_provider: provider,
       p_enabled: enabled,
       p_settings: settings,
