@@ -22,10 +22,6 @@ interface ProviderRow {
 
 type JsonObject = Record<string, unknown>;
 
-function asSettingsObject(value: ProviderRow['settings']): Record<string, string> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  return value;
-}
 
 /** rpc_get_crm_sync_config devolve jsonb[] — normaliza sem cast de ponte. */
 function parseProviderRows(data: unknown): ProviderRow[] {
@@ -76,7 +72,7 @@ export function BitrixIntegrationView() {
       const { data, error } = await supabase.rpc('rpc_get_crm_sync_config');
       if (error) throw error;
 
-      const rows = (Array.isArray(data) ? data : []) as ProviderRow[];
+      const rows = parseProviderRows(data);
       const bitrix = rows.find((r) => r?.provider === 'bitrix24');
       const cloud = rows.find((r) => r?.provider === 'custom_cloud');
 
@@ -98,7 +94,7 @@ export function BitrixIntegrationView() {
     void loadConfig();
   }, [loadConfig]);
 
-  const saveProvider = async (provider: Provider, enabled: boolean, settings: Record<string, unknown>) => {
+  const saveProvider = async (provider: Provider, enabled: boolean, settings: JsonObject) => {
     const { error } = await supabase.rpc('rpc_upsert_crm_sync_config', {
       p_provider: provider,
       p_enabled: enabled,

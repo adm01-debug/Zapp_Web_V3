@@ -79,6 +79,24 @@ describe('BitrixIntegrationView — configuracao real de CRM', () => {
     expect(mocks.toastSuccess).toHaveBeenCalled();
   });
 
+  it('ignora linhas malformadas da RPC em vez de quebrar a tela', async () => {
+    mocks.rpc.mockResolvedValue({
+      data: [
+        null,
+        'lixo',
+        { provider: 42, enabled: true, settings: {} },
+        { provider: 'bitrix24', enabled: 'sim', settings: {} },
+        { provider: 'custom_cloud', enabled: true, settings: { base_url: 'https://crm.suapromo.com.br' } },
+      ],
+      error: null,
+    });
+
+    render(<BitrixIntegrationView />);
+
+    expect(await screen.findByDisplayValue('https://crm.suapromo.com.br')).toBeInTheDocument();
+    expect(screen.queryByText('CRM proprio ativo')).not.toBeInTheDocument();
+  });
+
   it('nao salva custom_cloud habilitado sem URL base', async () => {
     const user = userEvent.setup();
     render(<BitrixIntegrationView />);
