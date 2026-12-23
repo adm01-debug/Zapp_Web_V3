@@ -86,15 +86,17 @@ describe('BitrixIntegrationView — configuracao real de CRM', () => {
         'lixo',
         { provider: 42, enabled: true, settings: {} },
         { provider: 'bitrix24', enabled: 'sim', settings: {} },
-        { provider: 'custom_cloud', enabled: true, settings: { base_url: 'https://crm.suapromo.com.br' } },
+        { provider: 'custom_cloud', enabled: false, settings: { base_url: 'https://crm.suapromo.com.br' } },
       ],
       error: null,
     });
 
     render(<BitrixIntegrationView />);
 
+    // As linhas invalidas somem; so a valida de custom_cloud alimenta a tela.
     expect(await screen.findByDisplayValue('https://crm.suapromo.com.br')).toBeInTheDocument();
     expect(screen.queryByText('CRM proprio ativo')).not.toBeInTheDocument();
+    expect(screen.queryByText('Bitrix24 ativo')).not.toBeInTheDocument();
   });
 
   it('nao salva custom_cloud habilitado sem URL base', async () => {

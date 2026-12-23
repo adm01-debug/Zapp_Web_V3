@@ -20,7 +20,8 @@ interface ProviderRow {
   settings: Record<string, string> | null;
 }
 
-type JsonObject = Record<string, unknown>;
+/** Mesmo tipo Json do client Supabase — rpc aceita exatamente isto em settings. */
+type CrmSettings = { [key: string]: string };
 
 
 /** rpc_get_crm_sync_config devolve jsonb[] — normaliza sem cast de ponte. */
@@ -94,7 +95,7 @@ export function BitrixIntegrationView() {
     void loadConfig();
   }, [loadConfig]);
 
-  const saveProvider = async (provider: Provider, enabled: boolean, settings: JsonObject) => {
+  const saveProvider = async (provider: Provider, enabled: boolean, settings: CrmSettings) => {
     const { error } = await supabase.rpc('rpc_upsert_crm_sync_config', {
       p_provider: provider,
       p_enabled: enabled,
