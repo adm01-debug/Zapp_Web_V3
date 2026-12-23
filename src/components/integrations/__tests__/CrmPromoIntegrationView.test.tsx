@@ -17,21 +17,18 @@ vi.mock('@/integrations/supabase/client', () => ({
   },
 }));
 vi.mock('@/hooks/useSyncToCRM', () => ({ clearCrmConfigCache: mocks.clearCache }));
-vi.mock('@/hooks/useBitrixApi', () => ({
-  useBitrixApi: () => ({ syncContactsFromBitrix: mocks.syncContacts, loading: false }),
-}));
 vi.mock('sonner', () => ({
   toast: { success: mocks.toastSuccess, error: mocks.toastError },
 }));
 
-import { BitrixIntegrationView } from '../BitrixIntegrationView';
+import { CrmPromoIntegrationView } from '../CrmPromoIntegrationView';
 
 /** Localiza a RPC por nome (as duas passam pelo mesmo mock). */
 function rpcCalls(name: string) {
   return mocks.rpc.mock.calls.filter((c) => c[0] === name);
 }
 
-describe('BitrixIntegrationView — configuracao real de CRM', () => {
+describe('CrmPromoIntegrationView ? CRM proprio (substituto do Bitrix24)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.rpc.mockResolvedValue({ data: [], error: null });
@@ -46,16 +43,17 @@ describe('BitrixIntegrationView — configuracao real de CRM', () => {
       error: null,
     });
 
-    render(<BitrixIntegrationView />);
+    render(<CrmPromoIntegrationView />);
 
-    expect(await screen.findByDisplayValue('promo.bitrix24.com.br')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('https://crm.suapromo.com.br')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('https://crm.suapromo.com.br')).toBeInTheDocument();
+    // A tela do CRM proprio nao expoe mais configuracao do Bitrix24.
+    expect(screen.queryByDisplayValue('promo.bitrix24.com.br')).not.toBeInTheDocument();
     expect(rpcCalls('rpc_get_crm_sync_config')).toHaveLength(1);
   });
 
-  it('salva os dois providers e invalida o cache do isConfigured', async () => {
+  it('salva o CRM proprio e invalida o cache do isConfigured', async () => {
     const user = userEvent.setup();
-    render(<BitrixIntegrationView />);
+    render(<CrmPromoIntegrationView />);
 
     await screen.findByLabelText(/URL base do CRM/);
     await user.type(screen.getByLabelText(/URL base do CRM/), 'https://crm.suapromo.com.br');
@@ -64,10 +62,10 @@ describe('BitrixIntegrationView — configuracao real de CRM', () => {
     await user.click(cloudSwitch);
     await user.click(screen.getByRole('button', { name: /Salvar Configuracao/i }));
 
-    await waitFor(() => expect(rpcCalls('rpc_upsert_crm_sync_config')).toHaveLength(2));
+    await waitFor(() => expect(rpcCalls('rpc_upsert_crm_sync_config')).toHaveLength(1));
 
-    const payloads = rpcCalls('rpc_upsert_crm_sync_config').map((c) => c[1]);
-    expect(payloads).toContainEqual({
+    // Apenas o provider do CRM proprio e gravado ? nunca segredo em settings.
+    expect(rpcCalls('rpc_upsert_crm_sync_config')[0][1]).toEqual({
       p_provider: 'custom_cloud',
       p_enabled: true,
       p_settings: { base_url: 'https://crm.suapromo.com.br' },
@@ -91,17 +89,16 @@ describe('BitrixIntegrationView — configuracao real de CRM', () => {
       error: null,
     });
 
-    render(<BitrixIntegrationView />);
+    render(<CrmPromoIntegrationView />);
 
     // As linhas invalidas somem; so a valida de custom_cloud alimenta a tela.
     expect(await screen.findByDisplayValue('https://crm.suapromo.com.br')).toBeInTheDocument();
     expect(screen.queryByText('CRM proprio ativo')).not.toBeInTheDocument();
-    expect(screen.queryByText('Bitrix24 ativo')).not.toBeInTheDocument();
   });
 
   it('nao salva custom_cloud habilitado sem URL base', async () => {
     const user = userEvent.setup();
-    render(<BitrixIntegrationView />);
+    render(<CrmPromoIntegrationView />);
 
     await screen.findByLabelText(/URL base do CRM/);
     const [cloudSwitch] = screen.getAllByRole('switch');
@@ -114,7 +111,7 @@ describe('BitrixIntegrationView — configuracao real de CRM', () => {
 
   it('surfaca o erro da RPC em vez de fingir sucesso', async () => {
     const user = userEvent.setup();
-    render(<BitrixIntegrationView />);
+    render(<CrmPromoIntegrationView />);
 
     await screen.findByLabelText(/URL base do CRM/);
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'provider invalido' } });
