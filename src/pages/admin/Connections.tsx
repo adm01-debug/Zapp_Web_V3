@@ -572,7 +572,7 @@ export default function AdminConnectionsPage() {
             </motion.div>
           </TabsContent>
 
-          {/* Integrations (Bitrix24, N8N) */}
+          {/* Integrations (CRM Promo, N8N) */}
           <TabsContent value="integrations">
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -584,30 +584,46 @@ export default function AdminConnectionsPage() {
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle className="flex items-center gap-2">
-                      <Globe className="h-5 w-5 text-primary" /> Bitrix24
+                      <Globe className="h-5 w-5 text-primary" /> CRM Promo
                     </CardTitle>
-                    <Badge variant="outline">Pendente</Badge>
+                    <Badge variant={crmCloudEnabled ? 'default' : 'outline'}>
+                      {crmCloudEnabled ? 'Ativo' : 'Desligado'}
+                    </Badge>
                   </div>
-                  <CardDescription>Sincronização bidirecional de Leads e Negócios</CardDescription>
+                  <CardDescription>
+                    Conversas do WhatsApp viram leads no CRM proprio da Promo
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <p className="text-xs text-muted-foreground">
-                    Integração ainda não implementada nesta tela — os campos abaixo não persistem
-                    nada.
+                    Salvo em zapp.crm_sync_config e lido pela sincronizacao em tempo real. O
+                    token de acesso fica na variavel de ambiente da edge, nunca aqui.
                   </p>
-                  <div className="space-y-2">
-                    <Label>Webhook URL (Inbound)</Label>
-                    <Input
-                      placeholder="https://sua-empresa.bitrix24.com.br/rest/1/abc..."
-                      disabled
+                  <div className="flex items-center justify-between gap-4">
+                    <Label htmlFor="crm-cloud-enabled">Sincronizar conversas</Label>
+                    <Switch
+                      id="crm-cloud-enabled"
+                      checked={crmCloudEnabled}
+                      onCheckedChange={setCrmCloudEnabled}
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>Access Token / Key</Label>
-                    <Input type="password" placeholder="Digite o token de acesso" disabled />
+                    <Label htmlFor="crm-cloud-url">URL base do CRM</Label>
+                    <Input
+                      id="crm-cloud-url"
+                      placeholder="https://crm.suapromo.com.br"
+                      value={crmCloudBaseUrl}
+                      onChange={(e) => setCrmCloudBaseUrl(e.target.value)}
+                      disabled={crmLoading}
+                    />
                   </div>
-                  <Button className="w-full gap-2" disabled title="Ainda não implementado">
-                    <Save className="h-4 w-4" /> Salvar Integração Bitrix
+                  <Button
+                    className="w-full gap-2"
+                    onClick={() => void saveCrmCloudConfig()}
+                    disabled={crmLoading || crmSaving}
+                  >
+                    <Save className="h-4 w-4" />
+                    {crmSaving ? 'Salvando...' : 'Salvar Integracao CRM'}
                   </Button>
                 </CardContent>
               </Card>
