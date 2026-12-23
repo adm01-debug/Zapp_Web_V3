@@ -1,0 +1,26 @@
+name: DB Probe (temporario)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: [Linux, X64, vps-zapp]
+    timeout-minutes: 10
+    steps:
+      - name: Consultar config de CRM e tabelas bitrix
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then echo "SEM_SECRET_SUPABASE_DB_URL"; exit 0; fi
+          echo "=== crm_sync_config ==="
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "select provider, enabled, settings, updated_at from zapp.crm_sync_config order by provider;" || echo "QUERY_CRM_FALHOU"
+          echo "=== tabelas bitrix em zapp ==="
+          psql "$DB_URL" -tAc "select table_name from information_schema.tables where table_schema='zapp' and table_name ilike '%bitrix%' order by 1;" || echo "QUERY_TABELAS_FALHOU"
+          echo "=== edge bitrix-api tem invocacao recente? (cron jobs) ==="
+          psql "$DB_URL" -tAc "select count(*) from cron.job where command ilike '%bitrix%';" || echo "QUERY_CRON_FALHOU"
+          echo "=== RPCs de crm ==="
+          psql "$DB_URL" -tAc "select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='zapp' and proname ilike '%crm_sync%' order by 1;" || echo "QUERY_RPC_FALHOU"
