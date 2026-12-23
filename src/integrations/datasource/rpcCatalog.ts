@@ -1059,7 +1059,7 @@ export const RPC = {
     client: 'lovable',
   }),
   // Config de sincronizacao CRM (sucessor do Bitrix24) ? lida/gravada pela
-  // tela src/components/integrations/BitrixIntegrationView.tsx.
+  // telas CrmPromoIntegrationView.tsx e admin/Connections.tsx.
   get_crm_sync_config: def<Record<string, unknown>, unknown>({
     name: 'rpc_get_crm_sync_config',
     client: 'lovable',
