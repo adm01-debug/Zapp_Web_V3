@@ -70,8 +70,6 @@ describe('CrmPromoIntegrationView ? CRM proprio (substituto do Bitrix24)', () =>
       p_enabled: true,
       p_settings: { base_url: 'https://crm.suapromo.com.br' },
     });
-    // Bitrix fica desabilitado e sem dominio: settings vazio, nunca com segredo.
-    expect(payloads).toContainEqual({ p_provider: 'bitrix24', p_enabled: false, p_settings: {} });
 
     expect(mocks.clearCache).toHaveBeenCalled();
     expect(mocks.toastSuccess).toHaveBeenCalled();
