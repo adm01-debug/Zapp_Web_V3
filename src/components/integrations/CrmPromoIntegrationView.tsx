@@ -7,11 +7,10 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
-import { Loader2, RefreshCw, Save, Users, Briefcase, Phone } from 'lucide-react';
-import { useBitrixApi } from '@/hooks/useBitrixApi';
+import { Loader2, Save, Users, Briefcase } from 'lucide-react';
 import { clearCrmConfigCache } from '@/hooks/useSyncToCRM';
 
-type Provider = 'bitrix24' | 'custom_cloud';
+type Provider = 'custom_cloud';
 
 /** Formato devolvido por rpc_get_crm_sync_config (jsonb, sem secrets). */
 interface ProviderRow {
@@ -43,29 +42,21 @@ function parseProviderRows(data: unknown): ProviderRow[] {
 }
 
 /**
- * Tela de CRM das Integracoes.
+ * Tela do CRM PROPRIO da Promo (substituto do Bitrix24).
  *
- * A configuracao gravada aqui vive em zapp.crm_sync_config (via RPC versionada)
- * e e a MESMA lida pela edge zapp-crm-sync — antes desta correcao os campos de
- * webhook/dominio do Bitrix24 eram decorativos (a edge le BITRIX_WEBHOOK_URL
- * da env) e o operador salvava algo que nao ia a lugar nenhum.
+ * A configuracao gravada aqui vive em zapp.crm_sync_config (provider
+ * custom_cloud, via RPC versionada) e e a MESMA lida pela edge zapp-crm-sync.
  *
- * Regra de ouro SIM-CRM: NENHUM campo desta tela carrega segredo. O webhook do
- * Bitrix e o token do CRM proprio ficam em env da edge. O que se grava em
- * settings e apenas config nao-secreta (dominio para exibicao, base_url).
+ * Regra de ouro SIM-CRM: NENHUM campo desta tela carrega segredo. O token do
+ * CRM proprio (CUSTOM_CLOUD_CRM_TOKEN) fica em env da edge. O que se grava em
+ * settings e apenas config nao-secreta (base_url).
  */
-export function BitrixIntegrationView() {
+export function CrmPromoIntegrationView() {
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState<'idle' | 'connected' | 'error'>('idle');
 
-  const [bitrixEnabled, setBitrixEnabled] = useState(false);
-  const [bitrixDomain, setBitrixDomain] = useState('');
   const [cloudEnabled, setCloudEnabled] = useState(false);
   const [cloudBaseUrl, setCloudBaseUrl] = useState('');
-
-  const { syncContactsFromBitrix, loading: syncLoading } = useBitrixApi();
 
   const loadConfig = useCallback(async () => {
     setLoadingConfig(true);
@@ -74,12 +65,7 @@ export function BitrixIntegrationView() {
       if (error) throw error;
 
       const rows = parseProviderRows(data);
-      const bitrix = rows.find((r) => r?.provider === 'bitrix24');
       const cloud = rows.find((r) => r?.provider === 'custom_cloud');
-
-      setBitrixEnabled(bitrix?.enabled === true);
-      const bDomain = bitrix?.settings?.domain;
-      setBitrixDomain(typeof bDomain === 'string' ? bDomain : '');
 
       setCloudEnabled(cloud?.enabled === true);
       const cBase = cloud?.settings?.base_url;
@@ -109,11 +95,6 @@ export function BitrixIntegrationView() {
   };
 
   const handleSave = async () => {
-    const domain = bitrixDomain.trim();
-    if (bitrixEnabled && !domain) {
-      toast.error('Informe o dominio do Bitrix24 para habilitar');
-      return;
-    }
     const baseUrl = cloudBaseUrl.trim();
     if (cloudEnabled && !baseUrl) {
       toast.error('Informe a URL base do CRM proprio para habilitar');
@@ -122,7 +103,6 @@ export function BitrixIntegrationView() {
 
     setSaving(true);
     try {
-      await saveProvider('bitrix24', bitrixEnabled, domain ? { domain } : {});
       await saveProvider('custom_cloud', cloudEnabled, baseUrl ? { base_url: baseUrl } : {});
       toast.success('Configuracao de CRM salva');
     } catch (err) {
@@ -130,37 +110,6 @@ export function BitrixIntegrationView() {
       toast.error(`Falha ao salvar: ${message}`);
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleTestConnection = async () => {
-    setTesting(true);
-    setConnectionStatus('idle');
-
-    try {
-      const { data, error } = await supabase.functions.invoke('bitrix-api', {
-        body: { action: 'list', entityType: 'lead', filters: { LIMIT: 1 } },
-      });
-
-      if (error || data?.error) {
-        setConnectionStatus('error');
-        toast.error('Falha na conexao com Bitrix24');
-      } else {
-        setConnectionStatus('connected');
-        toast.success('Conexao com Bitrix24 estabelecida!');
-      }
-    } catch {
-      setConnectionStatus('error');
-      toast.error('Erro ao testar conexao');
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const handleSyncContacts = async () => {
-    const result = await syncContactsFromBitrix();
-    if (!result) {
-      toast.error('Erro ao sincronizar contatos');
     }
   };
 
@@ -176,15 +125,12 @@ export function BitrixIntegrationView() {
     <div className="space-y-6 p-6 max-w-3xl mx-auto">
       <div>
         <h2 className="font-display text-xl font-bold text-foreground flex items-center gap-2">
-          CRM
-          {bitrixEnabled && <Badge variant="default" className="bg-success">Bitrix24 ativo</Badge>}
+          CRM Promo
           {cloudEnabled && <Badge variant="default" className="bg-success">CRM proprio ativo</Badge>}
-          {connectionStatus === 'connected' && <Badge variant="default" className="bg-success">Conectado</Badge>}
-          {connectionStatus === 'error' && <Badge variant="destructive">Erro</Badge>}
         </h2>
         <p className="text-muted-foreground text-sm mt-1">
-          Escolha para onde as conversas do Zapp sao sincronizadas: o CRM proprio ou o Bitrix24.
-          Pode-se manter os dois ativos durante a migracao.
+          Para onde as conversas do Zapp sao sincronizadas. O CRM proprio substitui o
+          Bitrix24 em todo o ecossistema Promo.
         </p>
       </div>
 
@@ -216,36 +162,6 @@ export function BitrixIntegrationView() {
         </CardContent>
       </Card>
 
-      <Card className="border-secondary/30">
-        <CardHeader>
-          <CardTitle className="text-base">Bitrix24</CardTitle>
-          <CardDescription className="text-xs">
-            Em desativacao no ecossistema. A URL do webhook fica na variavel de ambiente
-            BITRIX_WEBHOOK_URL da edge — nao e configurada por aqui.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <Label htmlFor="bitrix-enabled">Sincronizar conversas com o Bitrix24</Label>
-            <Switch id="bitrix-enabled" checked={bitrixEnabled} onCheckedChange={setBitrixEnabled} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="domain">Dominio Bitrix24</Label>
-            <Input
-              id="domain"
-              placeholder="seudominio.bitrix24.com.br"
-              value={bitrixDomain}
-              onChange={(e) => setBitrixDomain(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">Usado apenas para identificacao na tela.</p>
-          </div>
-          <Button variant="outline" onClick={handleTestConnection} disabled={testing}>
-            {testing ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
-            Testar Conexao
-          </Button>
-        </CardContent>
-      </Card>
-
       <div className="flex justify-end">
         <Button onClick={handleSave} disabled={saving}>
           {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
@@ -262,39 +178,21 @@ export function BitrixIntegrationView() {
             <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/30">
               <Users className="w-5 h-5 text-primary mt-0.5" />
               <div>
-                <p className="text-sm font-medium">CRM</p>
-                <p className="text-xs text-muted-foreground">Leads, contatos e negocios</p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/30">
-              <Phone className="w-5 h-5 text-primary mt-0.5" />
-              <div>
-                <p className="text-sm font-medium">Telefonia</p>
-                <p className="text-xs text-muted-foreground">Registro e gravacao de chamadas</p>
+                <p className="text-sm font-medium">Leads</p>
+                <p className="text-xs text-muted-foreground">Conversoes do WhatsApp viram lead</p>
               </div>
             </div>
             <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/30">
               <Briefcase className="w-5 h-5 text-primary mt-0.5" />
               <div>
                 <p className="text-sm font-medium">Sincronizacao</p>
-                <p className="text-xs text-muted-foreground">Sync bidirecional de dados</p>
+                <p className="text-xs text-muted-foreground">POST /api/crm/leads a cada conversa</p>
               </div>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <Card className="border-secondary/30">
-        <CardHeader>
-          <CardTitle className="text-base">Acoes Rapidas</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Button variant="outline" className="w-full justify-start" onClick={handleSyncContacts} disabled={syncLoading}>
-            {syncLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
-            Sincronizar Contatos do Bitrix24
-          </Button>
-        </CardContent>
-      </Card>
     </div>
   );
 }
