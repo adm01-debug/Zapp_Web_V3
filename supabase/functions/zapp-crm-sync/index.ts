@@ -19,8 +19,13 @@ import { parseOrReject } from "../_shared/contract-kit.ts";
 import { CONTRACT_SCHEMAS } from "../_shared/contract-schemas.ts";
 import { createZappAdminClient } from "../_shared/db-client.ts";
 
-/** Providers suportados pelo registry (espelho do CHECK da tabela). */
-export const PROVIDERS = ["bitrix24", "custom_cloud"] as const;
+/**
+ * Providers de dispatch do registry. É subconjunto do CHECK da tabela
+ * (`provider IN ('bitrix24','custom_cloud')`): `bitrix24` continua aceito no
+ * banco para leitura histórica, mas não despacha mais — substituído pelo CRM
+ * próprio (provider `custom_cloud`, tela CrmPromoIntegrationView).
+ */
+export const PROVIDERS = ["custom_cloud"] as const;
 export type CrmProvider = (typeof PROVIDERS)[number];
 
 /** Enum fechado de reasons do contrato — o front depende destes literais. */
