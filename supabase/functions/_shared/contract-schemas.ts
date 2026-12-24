@@ -166,12 +166,22 @@ export const WebhookDiagnosticV1Schema = z.object({
   instanceName: z.string().min(1).max(100).optional(),
 }).strict();
 
-/** instance-pause-control@v1 — action obrigatória; limit/instance/minutes por rota. */
+/**
+ * instance-pause-control@v1 — action obrigatória; demais campos por rota.
+ * reason (pause), since_minutes (recent_events) e pause_id/notes (mark_investigated)
+ * são lidos pelo index.ts e enviados pelo admin (AdminInstancePausesPage.tsx,
+ * IncidentDetailDialog.tsx): com .strict() (#1541) e sem eles no schema, essas
+ * três ações eram recusadas pelo gate de contrato.
+ */
 export const InstancePauseControlV1Schema = z.object({
   action: z.string().min(1, "action é obrigatória").max(100),
   limit: z.number().int().min(1).max(200).optional(),
   instance: z.string().min(1).max(100).optional(),
   minutes: z.number().int().min(1).max(1440).optional(),
+  reason: z.string().max(200).optional(),
+  since_minutes: z.number().int().min(1).max(1440).optional(),
+  pause_id: z.string().min(1).max(100).optional(),
+  notes: z.string().max(1000).nullish(),
 }).strict();
 
 /**

@@ -123,7 +123,10 @@ Deno.test('incoming | insert de contato com erro != 23505 LOGA console.error (n�
 
     assert(errorStub.calls.length > 0, 'console.error DEVE ter sido chamado');
     const firstArg = String(errorStub.calls[0].args[0]);
-    assertMatch(firstArg, /\[CONTACT\] Insert FAILED \(non-23505\)/, `mensagem inesperada: ${firstArg}`);
+    const entry = JSON.parse(firstArg);
+    assertMatch(entry.message, /\[CONTACT\] Insert FAILED \(non-23505\)/, `mensagem inesperada: ${firstArg}`);
+    // o texto do erro do banco continua no log, sem sobrescrever a mensagem
+    assertEquals(entry.ctx_message, 'constraint violation');
     // A mensagem NÃO foi persistida (handler retornou em `if (!contact) return` antes
     // de tocar evolution_messages) — mas agora há rastro no log.
     assertEquals(calls['from:evolution_messages'] ?? 0, 0, 'handler deve retornar antes do select da mensagem');
@@ -132,7 +135,9 @@ Deno.test('incoming | insert de contato com erro != 23505 LOGA console.error (n�
   }
 });
 
-Deno.test('incoming | 23505 sem recovery LOGA console.warn', async () => {
+// O logger estruturado (_shared/logger.ts, #1533) emite warn e error por console.error,
+// com o nível no JSON (`level`). Por isso o warn é verificado em console.error + level.
+Deno.test('incoming | 23505 sem recovery LOGA warn', async () => {
   const calls: Record<string, number> = {};
   const supabase = makeSupabase(
     {
@@ -142,16 +147,17 @@ Deno.test('incoming | 23505 sem recovery LOGA console.warn', async () => {
     },
     calls,
   );
-  const warnStub = stub(console, 'warn');
+  const errorStub = stub(console, 'error');
 
   try {
     await handleIncomingMessage(supabase as never, 'wpp2', DATA as never, KEY as never, 'http://localhost', 'sk-test');
 
-    assert(warnStub.calls.length > 0, 'console.warn DEVE ter sido chamado');
-    const firstArg = String(warnStub.calls[0].args[0]);
-    assertMatch(firstArg, /\[CONTACT\] Duplicate insert conflict \(23505\)/, `mensagem inesperada: ${firstArg}`);
+    assert(errorStub.calls.length > 0, 'o warn DEVE ter sido logado');
+    const entry = JSON.parse(String(errorStub.calls[0].args[0]));
+    assertEquals(entry.level, 'warn');
+    assertMatch(entry.message, /\[CONTACT\] Duplicate insert conflict \(23505\)/, `mensagem inesperada: ${entry.message}`);
   } finally {
-    warnStub.restore();
+    errorStub.restore();
   }
 });
 

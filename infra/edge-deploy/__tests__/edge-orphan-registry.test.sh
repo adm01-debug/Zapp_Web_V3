@@ -9,7 +9,8 @@
 #     volume de produção (ORPHAN=7, dos quais 2 eram versionados no main).
 #  2. O teste de órfão de _shared compara contra REPO_SHARED_ALL, não REPO_SHARED.
 #  3. RETIRED_FUNCTIONS cobre as funções retiradas com ADR (email-health,
-#     zapp-google-calendar-sync): continuam no volume como zumbis inertes.
+#     zapp-google-calendar-sync, migrate-helper): continuam no volume até a
+#     remoção manual descrita em cada ADR.
 #  4. Rigor preservado: um órfão desconhecido continua sendo reportado.
 #  5. Segurança: o input `prune` do edge-deploy.yml tem default false.
 #
@@ -84,12 +85,16 @@ fi
 M=0
 grep -qE 'RETIRED_FUNCTIONS=\(([^)]*[[:space:]])?email-health([[:space:])]|$)' "$SCRIPT" || M=1
 grep -qE 'RETIRED_FUNCTIONS=\([^)]*zapp-google-calendar-sync' "$SCRIPT" || M=1
+grep -qE 'RETIRED_FUNCTIONS=\([^)]*migrate-helper([[:space:])]|$)' "$SCRIPT" || M=1
 grep -qE 'email-health|calendar' <(ls "$RAIZ/docs/_archive/" 2>/dev/null) || M=1
+grep -q '^migrate-helper-ADR-' <(ls "$RAIZ/docs/_archive/" 2>/dev/null) || M=1
+# retirada = fora do repo: o diretório não pode voltar sem tirar a entrada daqui
+[ -e "$RAIZ/supabase/functions/migrate-helper" ] && M=1
 if [ "$M" -eq 0 ]; then
   ok "3. funções retiradas com ADR estão no registry"
 else
   falha "3. funções retiradas com ADR estão no registry" \
-        "email-health e zapp-google-calendar-sync precisam estar em RETIRED_FUNCTIONS, com ADR em docs/_archive/"
+        "email-health, zapp-google-calendar-sync e migrate-helper precisam estar em RETIRED_FUNCTIONS, com ADR em docs/_archive/ (e migrate-helper fora de supabase/functions)"
 fi
 
 # ── 4. rigor: órfão desconhecido continua sendo reportado ───────────────────

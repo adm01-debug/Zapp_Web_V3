@@ -45,11 +45,18 @@ function normalizeCtx(ctx: unknown): LogContext {
 
 function emit(level: LogLevel, message: string, ctx: LogContext): void {
   try {
+    // ts/level/message são do envelope: um ctx com a mesma chave (ex.: o
+    // `message: err.message` do insert de contato em evolution-webhook-messages.ts)
+    // sobrescrevia a mensagem do log. O valor do ctx é preservado em ctx_<chave>.
+    const { ts: ctxTs, level: ctxLevel, message: ctxMessage, ...rest } = ctx;
     const entry = {
       ts: new Date().toISOString(),
       level,
       message,
-      ...ctx,
+      ...rest,
+      ...(ctxTs !== undefined ? { ctx_ts: ctxTs } : {}),
+      ...(ctxLevel !== undefined ? { ctx_level: ctxLevel } : {}),
+      ...(ctxMessage !== undefined ? { ctx_message: ctxMessage } : {}),
     };
     if (level === 'error' || level === 'warn') {
       console.error(JSON.stringify(entry));

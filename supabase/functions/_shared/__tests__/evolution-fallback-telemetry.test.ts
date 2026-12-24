@@ -6,17 +6,26 @@ import {
 } from "../evolution-fallback-telemetry.ts";
 
 // Captura console.log para inspecionar os eventos emitidos.
+// Desde o logger estruturado (_shared/logger.ts, #1533/#1535) o evento sai por
+// log.info → console.info, embrulhado em { ts, level, message, ... }. A linha
+// "[evolution-fallback] {json}" é o campo `message` desse envelope.
 function withCapturedLogs<T>(fn: () => T): { result: T; logs: string[] } {
-  const original = console.log;
+  const original = console.info;
   const logs: string[] = [];
-  console.log = (...args: unknown[]) => {
-    logs.push(args.map((a) => typeof a === 'string' ? a : JSON.stringify(a)).join(' '));
+  console.info = (...args: unknown[]) => {
+    const line = args.map((a) => typeof a === 'string' ? a : JSON.stringify(a)).join(' ');
+    let msg = line;
+    try {
+      const entry = JSON.parse(line);
+      if (entry && typeof entry.message === 'string') msg = entry.message;
+    } catch { /* linha não-JSON: mantém crua */ }
+    logs.push(msg);
   };
   try {
     const result = fn();
     return { result, logs };
   } finally {
-    console.log = original;
+    console.info = original;
   }
 }
 

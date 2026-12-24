@@ -16,7 +16,7 @@
 - `dependency-review.yml`: bloco `concurrency` (era o único workflow sem)
 
 ### Segurança
-- `migrate-helper`: chave hardcoded `recover2026v3key9x` (commitada no git = comprometida) substituída por `MIGRATE_HELPER_ACCESS_KEY` fail-closed (503 sem secret); CORS `*` removido
+- `migrate-helper`: chave hardcoded (valor removido deste arquivo em 2026-12-01; commitada no git = comprometida) substituída por `MIGRATE_HELPER_ACCESS_KEY` fail-closed (503 sem secret); CORS `*` removido
 - `mcp-query`: `Access-Control-Allow-Origin: *` removido — endpoint máquina→máquina, nunca chamado por browser
 
 ## [2.5.1] - 2026-09-06 — Execução auditoria 22D (continuação)

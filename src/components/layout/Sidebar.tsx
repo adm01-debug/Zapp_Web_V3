@@ -47,8 +47,8 @@ export const Sidebar = React.memo(function Sidebar({ currentView, onViewChange, 
   const favoriteItems = useMemo(
     () => favorites
       .map((id) => allNavItems.find((item) => item.id === id))
-      .filter(Boolean)
-      .filter((item) => !primaryNavIds.has(item!.id)) as typeof allNavItems,
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .filter((item) => !primaryNavIds.has(item.id)) as typeof allNavItems,
     [favorites, allNavItems, primaryNavIds],
   );
 

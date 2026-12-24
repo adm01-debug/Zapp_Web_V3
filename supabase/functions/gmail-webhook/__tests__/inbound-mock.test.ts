@@ -77,7 +77,7 @@ const reset = () => {
   threadUpserts.length = 0; msgUpserts.length = 0; watchUpserts.length = 0; gmailApiCalls.length = 0;
 };
 reset();
-const pushBody = (emailAddress = "bob@example.com", historyId = "h-200") => ({
+const pushBody = (emailAddress = "bob@example.com", historyId = "200") => ({
   message: { data: b64(JSON.stringify({ emailAddress, historyId })), messageId: "pm-1", publishTime: "2026-08-17T10:00:00.000Z" },
   subscription: "projects/zapp/subscriptions/gmail-push",
 });
@@ -113,7 +113,7 @@ Deno.test("gmail-webhook inbound: registerWatch sem JWT → 401 (requireUser)", 
 
 // ─── inbound grava (push válido → persiste mensagem no banco) ─────────────────
 Deno.test("gmail-webhook inbound: push válido → 200 ok + grava gmail_threads/gmail_messages (from/subject/body parseados)", async () => {
-  reset(); account = { ...ACCOUNT }; watch = { history_id: "h-100" };
+  reset(); account = { ...ACCOUNT }; watch = { history_id: "100" };
   const res = await push(pushBody(), PUSH_TOKEN);
   assertEquals(res.status, 200);
   // Auto-detecção (nenhuma versão pedida) tenta v2→v1; este fixture só casa com v1,
@@ -144,7 +144,7 @@ Deno.test("gmail-webhook inbound: push válido → 200 ok + grava gmail_threads/
   assertEquals(m.label_ids, ["INBOX", "UNREAD"]);
   // watch history avançado para o historyId do push
   const w = watchUpserts[watchUpserts.length - 1] as Record<string, unknown>;
-  assertEquals(w.history_id, "h-200");
+  assertEquals(w.history_id, "200");
   assertEquals(w.account_id, "acc-1");
 });
 
@@ -157,11 +157,19 @@ Deno.test("gmail-webhook inbound: push com token válido mas conta inexistente �
   assertEquals(gmailApiCalls.length, 0);
   assertEquals(msgUpserts.length, 0);
 });
-Deno.test("gmail-webhook inbound: GET /status → healthy + token_configured", async () => {
+Deno.test("gmail-webhook inbound: historyId não numérico → 200 skipped invalid_history_id, sem chamar a Gmail API (VULN-7, #1516)", async () => {
+  reset(); account = { ...ACCOUNT };
+  const res = await push(pushBody("bob@example.com", "h-200"), PUSH_TOKEN);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { ok: true, skipped: "invalid_history_id" });
+  assertEquals(gmailApiCalls.length, 0);
+  assertEquals(msgUpserts.length, 0);
+});
+Deno.test("gmail-webhook inbound: GET /status → healthy, sem expor token_configured (VULN-5, #1516)", async () => {
   const res = await h(new Request("http://mock.local/gmail-webhook", { method: "GET" }));
   assertEquals(res.status, 200);
   const b = await res.json() as Record<string, unknown>;
   assertEquals(b.service, "gmail-webhook");
   assertEquals(b.status, "healthy");
-  assertEquals(b.token_configured, true);
+  assertEquals("token_configured" in b, false);
 });
