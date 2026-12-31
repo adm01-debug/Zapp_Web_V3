@@ -361,7 +361,7 @@ export const sections: FeatureSection[] = [
       "sentiment-alert — Alertas de sentimento",
       "elevenlabs-tts — Text-to-Speech",
       "elevenlabs-scribe-token — Token Scribe",
-      "bitrix-api — Integração Bitrix24",
+      "CRM proprio (CRM Promo)",
       "get-mapbox-token — Token Mapbox",
       "webauthn — Operações WebAuthn",
       "detect-new-device — Detecção de dispositivo",

@@ -6,10 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Zap, Bug, ArrowRight, Building2, Wifi } from 'lucide-react';
 import { N8nIntegrationView } from './N8nIntegrationView';
 import { SentryIntegrationView } from './SentryIntegrationView';
-import { BitrixIntegrationView } from './BitrixIntegrationView';
+import { CrmPromoIntegrationView } from './CrmPromoIntegrationView';
 import { EvolutionApiIntegrationView } from './EvolutionApiIntegrationView';
 
-type IntegrationView = 'hub' | 'n8n' | 'sentry' | 'bitrix24' | 'evolution-api';
+type IntegrationView = 'hub' | 'n8n' | 'sentry' | 'crm-promo' | 'evolution-api';
 
 const integrations = [
   {
@@ -37,11 +37,11 @@ const integrations = [
     status: 'available' as const,
   },
   {
-    id: 'bitrix24' as const,
-    name: 'Bitrix24',
-    description: 'CRM completo com sincronização de leads, contatos, negócios e telefonia VoIP.',
+    id: 'crm-promo' as const,
+    name: 'CRM Promo',
+    description: 'CRM proprio da Promo: conversas do WhatsApp viram leads no nosso sistema.',
     icon: Building2,
-    color: 'bg-[hsl(193_92%_58%)]',
+    color: 'bg-[hsl(160_84%_39%)]',
     status: 'available' as const,
   },
 ];
@@ -86,7 +86,7 @@ export function IntegrationsHub() {
       </div>
     );
 
-  if (currentView === 'bitrix24')
+  if (currentView === 'crm-promo')
     return (
       <div>
         <div className="p-4 pb-0">
@@ -94,7 +94,7 @@ export function IntegrationsHub() {
             ← Voltar
           </Button>
         </div>
-        <BitrixIntegrationView />
+        <CrmPromoIntegrationView />
       </div>
     );
 
