@@ -36,7 +36,7 @@
 | `metrics` | P2 | sem deploy |
 | `mcp` | P2 | sem deploy |
 | `health` | P2 | sem deploy |
-| `migrate-helper` | P3 | sem deploy |
+| `migrate-helper` | — | retirada do repo em 2026-12-01 (ADR `docs/_archive/migrate-helper-ADR-2026-12-01.md`) |
 | (9ª função) | — | não especificada na auditoria (não medido) |
 
 Prioridades: **P0** = impacto direto em fluxo de negócio (outbox do sicoob); **P1** = fluxos de negócio (NPS, talkx); **P2** = observabilidade/ferramentas; **P3** = utilitário de migração (uso pontual).

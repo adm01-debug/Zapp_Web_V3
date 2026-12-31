@@ -11,6 +11,18 @@ const FATAL_PROCESS_OUTPUT_RE =
 
 export const DEFAULT_TSC_TIMEOUT_MS = 10 * 60 * 1_000;
 export const DEFAULT_TSC_MAX_BUFFER = 64 * 1024 * 1024;
+// O tsc deste repo passa de 2 GB de heap (medido em 2026-12-01: 2 GB → "JavaScript heap
+// out of memory" + SIGABRT; com teto maior, pico de ~2,7 GB de RSS). O teto padrão do
+// Node é ~1/4 da RAM, então no runner hospedado de repo privado (~7-8 GB) o gate abortava
+// em todo PR. Fixa o teto, salvo quando o chamador já define um em NODE_OPTIONS.
+export const DEFAULT_TSC_HEAP_MB = 4096;
+
+export function withTscHeapLimit(env, heapMb = DEFAULT_TSC_HEAP_MB) {
+  const nodeOptions = String(env?.NODE_OPTIONS ?? '');
+  if (/--max-old-space-size(?:=|\s)/.test(nodeOptions)) return env;
+  const heapFlag = `--max-old-space-size=${heapMb}`;
+  return { ...env, NODE_OPTIONS: nodeOptions ? `${nodeOptions} ${heapFlag}` : heapFlag };
+}
 
 const TYPECHECK_EXIT_STATUSES = new Set([1, 2]);
 
@@ -140,7 +152,7 @@ export function runLocalTsc({
   try {
     result = spawnSyncImpl(nodePath, [tscPath, ...compilerArgs], {
       cwd,
-      env,
+      env: withTscHeapLimit(env),
       encoding: 'utf8',
       killSignal: 'SIGTERM',
       maxBuffer,

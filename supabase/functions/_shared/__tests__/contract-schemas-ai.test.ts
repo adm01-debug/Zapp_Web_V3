@@ -378,16 +378,17 @@ const MATRICES: Matrix[] = [
 
   // ─── voice-copilot-action (VoiceCopilotActionV1Schema — passthrough; action obrigatória) ───
   {
-    name: "CONTRACT_SCHEMAS['voice-copilot-action'].v1 (VoiceCopilotActionV1Schema passthrough)",
+    name: "CONTRACT_SCHEMAS['voice-copilot-action'].v1 (VoiceCopilotActionV1Schema strict)",
     schema: v1("voice-copilot-action"),
     valid: [
       { action: "start_call", params: { phone: "+5511999999999" } },
       { action: "stop" }, // params nullish
       { action: "set_voice", params: null },
-      { action: "ping", params: {}, extra: 1 }, // GAP documentado: .passthrough() aceita campos extras (comportamento real)
       { action: "x".repeat(100), params: { a: 1, b: { c: [1, 2] } } }, // LIMITE MAX
     ],
     invalid: [
+      // .strict() desde #1541 (o front, useVoiceActionHandler.ts, envia só { action, params })
+      { label: "campo extra (strict)", payload: { action: "ping", params: {}, extra: 1 }, expectPath: "" },
       { label: "action ausente (obrigatória)", payload: {}, expectPath: "action" },
       { label: "action string vazia '' (min 1)", payload: { action: "" }, expectPath: "action" },
       { label: "action tipo errado (number)", payload: { action: 5 }, expectPath: "action" },

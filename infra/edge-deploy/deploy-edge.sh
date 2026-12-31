@@ -194,7 +194,10 @@ done
 # roteadas (saíram do registry) e respondem 404. Sem esta lista o gate acusaria ORPHAN
 # para sempre, treinando o time a ignorar o vermelho. Qualquer OUTRO órfão continua
 # sendo reportado normalmente. Evidência de cada uma: ADR em docs/_archive/.
-RETIRED_FUNCTIONS=(email-health zapp-google-calendar-sync)
+# migrate-helper (retirada em 2026-12-01, ADR docs/_archive/migrate-helper-ADR-2026-12-01.md):
+# o roteador `main` serve por DIRETÓRIO do volume, então ela só fica inerte depois que
+# a pasta sai de /home/deno/functions — passo manual de ops descrito no ADR.
+RETIRED_FUNCTIONS=(email-health zapp-google-calendar-sync migrate-helper)
 
 for name in "${!REMOTE_FNS[@]}"; do
   if printf '%s\n' "${RETIRED_FUNCTIONS[@]}" | grep -qx "$name"; then

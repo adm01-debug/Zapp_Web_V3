@@ -20,6 +20,10 @@ concurrency:
 permissions:
   contents: read
   issues: write
+  # gitleaks-action lista os commits do PR (GET /pulls/N/commits). Em repo privado
+  # isso exige pull-requests: read — sem ela o passo morre com 403 "Resource not
+  # accessible by integration" antes de escanear.
+  pull-requests: read
 
 jobs:
   gitleaks:
