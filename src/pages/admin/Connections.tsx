@@ -30,6 +30,7 @@ import { safeClient, safeFrom } from '@/integrations/supabase/safeClient';
 import { toast } from '@/hooks/use-toast';
 import { runConnectionDiagnostics } from '@/lib/diagnostics';
 import { getLogger } from '@/lib/logger';
+import { clearCrmConfigCache } from '@/hooks/useSyncToCRM';
 
 const log = getLogger('Connections');
 import { motion, AnimatePresence } from '@/components/ui/motion';
@@ -99,6 +100,12 @@ export default function AdminConnectionsPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+
+  // CRM proprio (provider custom_cloud de zapp.crm_sync_config) ? substitui o Bitrix24.
+  const [crmCloudEnabled, setCrmCloudEnabled] = useState(false);
+  const [crmCloudBaseUrl, setCrmCloudBaseUrl] = useState('');
+  const [crmLoading, setCrmLoading] = useState(true);
+  const [crmSaving, setCrmSaving] = useState(false);
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const checkAdminStatus = async () => {
@@ -140,9 +147,81 @@ export default function AdminConnectionsPage() {
     }
   };
 
+  /** Le a config do CRM proprio (junto com a do Bitrix24, que segue durante a migracao). */
+  const fetchCrmCloudConfig = async () => {
+    setCrmLoading(true);
+    try {
+      const { data, error } = await supabase.rpc('rpc_get_crm_sync_config');
+      if (error) throw error;
+      const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+      const cloud = rows.find((r) => r?.provider === 'custom_cloud');
+      setCrmCloudEnabled(cloud?.enabled === true);
+      const settings = cloud?.settings as Record<string, unknown> | undefined;
+      const baseUrl = settings?.base_url;
+      setCrmCloudBaseUrl(typeof baseUrl === 'string' ? baseUrl : '');
+    } catch (e: unknown) {
+      log.warn('Failed to load CRM propio config', e);
+      toast({
+        title: 'Falha ao carregar CRM',
+        description: 'Nao foi possivel ler a configuracao do CRM proprio.',
+        variant: 'destructive',
+      });
+    } finally {
+      setCrmLoading(false);
+    }
+  };
+
+  /** Grava em zapp.crm_sync_config via RPC versionada (valida base_url, sem secrets). */
+  const saveCrmCloudConfig = async () => {
+    const baseUrl = crmCloudBaseUrl.trim();
+    if (crmCloudEnabled && !baseUrl) {
+      toast({
+        title: 'URL obrigatoria',
+        description: 'Informe a URL base do CRM para habilitar a sincronizacao.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (baseUrl && !/^https?:\/\/[^\s]+$/i.test(baseUrl)) {
+      toast({
+        title: 'URL invalida',
+        description: 'A URL base precisa comecar com http:// ou https://.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setCrmSaving(true);
+    try {
+      const { error } = await supabase.rpc('rpc_upsert_crm_sync_config', {
+        p_provider: 'custom_cloud',
+        p_enabled: crmCloudEnabled,
+        p_settings: baseUrl ? { base_url: baseUrl } : {},
+      });
+      if (error) throw error;
+
+      // Sem isso o useSyncToCRM ficaria ate 5min com o isConfigured antigo.
+      clearCrmConfigCache();
+      toast({
+        title: 'CRM salvo',
+        description: 'As proximas conversas ja usam esta configuracao.',
+      });
+    } catch (e: unknown) {
+      log.error('Failed to save CRM propio config', e);
+      toast({
+        title: 'Falha ao salvar CRM',
+        description: e instanceof Error ? e.message : 'Erro desconhecido',
+        variant: 'destructive',
+      });
+    } finally {
+      setCrmSaving(false);
+    }
+  };
+
   useEffect(() => {
     void fetchConnections();
     void checkAdminStatus();
+    void fetchCrmCloudConfig();
 
     // Revalida ao focar na aba do navegador para garantir que o acesso ainda é válido
     const handleFocus = () => checkAdminStatus();
@@ -572,7 +651,7 @@ export default function AdminConnectionsPage() {
             </motion.div>
           </TabsContent>
 
-          {/* Integrations (Bitrix24, N8N) */}
+          {/* Integrations (CRM Promo, N8N) */}
           <TabsContent value="integrations">
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -584,30 +663,46 @@ export default function AdminConnectionsPage() {
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle className="flex items-center gap-2">
-                      <Globe className="h-5 w-5 text-primary" /> Bitrix24
+                      <Globe className="h-5 w-5 text-primary" /> CRM Promo
                     </CardTitle>
-                    <Badge variant="outline">Pendente</Badge>
+                    <Badge variant={crmCloudEnabled ? 'default' : 'outline'}>
+                      {crmCloudEnabled ? 'Ativo' : 'Desligado'}
+                    </Badge>
                   </div>
-                  <CardDescription>Sincronização bidirecional de Leads e Negócios</CardDescription>
+                  <CardDescription>
+                    Conversas do WhatsApp viram leads no CRM proprio da Promo
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <p className="text-xs text-muted-foreground">
-                    Integração ainda não implementada nesta tela — os campos abaixo não persistem
-                    nada.
+                    Salvo em zapp.crm_sync_config e lido pela sincronizacao em tempo real. O
+                    token de acesso fica na variavel de ambiente da edge, nunca aqui.
                   </p>
-                  <div className="space-y-2">
-                    <Label>Webhook URL (Inbound)</Label>
-                    <Input
-                      placeholder="https://sua-empresa.bitrix24.com.br/rest/1/abc..."
-                      disabled
+                  <div className="flex items-center justify-between gap-4">
+                    <Label htmlFor="crm-cloud-enabled">Sincronizar conversas</Label>
+                    <Switch
+                      id="crm-cloud-enabled"
+                      checked={crmCloudEnabled}
+                      onCheckedChange={setCrmCloudEnabled}
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>Access Token / Key</Label>
-                    <Input type="password" placeholder="Digite o token de acesso" disabled />
+                    <Label htmlFor="crm-cloud-url">URL base do CRM</Label>
+                    <Input
+                      id="crm-cloud-url"
+                      placeholder="https://crm.suapromo.com.br"
+                      value={crmCloudBaseUrl}
+                      onChange={(e) => setCrmCloudBaseUrl(e.target.value)}
+                      disabled={crmLoading}
+                    />
                   </div>
-                  <Button className="w-full gap-2" disabled title="Ainda não implementado">
-                    <Save className="h-4 w-4" /> Salvar Integração Bitrix
+                  <Button
+                    className="w-full gap-2"
+                    onClick={() => void saveCrmCloudConfig()}
+                    disabled={crmLoading || crmSaving}
+                  >
+                    <Save className="h-4 w-4" />
+                    {crmSaving ? 'Salvando...' : 'Salvar Integracao CRM'}
                   </Button>
                 </CardContent>
               </Card>

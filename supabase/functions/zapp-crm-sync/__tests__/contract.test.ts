@@ -59,8 +59,16 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       : configRows;
     return Jres(filtered);
   }
+  if (p.endsWith("/api/crm/leads")) {
+    customCloudCalls.push({ url: String(input), init });
+    return Jres(customCloudResponse);
+  }
   return Jres({ error: "unexpected mock path" }, 404);
 }) as typeof fetch;
+
+// Estado do mock do CRM proprio (custom_cloud)
+let customCloudCalls: Array<{ url: string; init?: RequestInit }> = [];
+let customCloudResponse: unknown = { id: "lead_123" };
 
 function validPayload(): Record<string, unknown> {
   return {
@@ -258,12 +266,59 @@ Deno.test("Behavior: F2 — bitrix24 enabled sem BITRIX_WEBHOOK_URL → 400 prov
   assertEquals(body.provider, "bitrix24");
 });
 
-Deno.test("Behavior: custom_cloud enabled → 200 not_implemented honesto (stub)", async () => {
+Deno.test("Behavior: custom_cloud sem settings.base_url ? 400 invalid_config (F2)", async () => {
   configRows = [{ provider: "custom_cloud", enabled: true, settings: {} }];
+  customCloudCalls = [];
+  const res = await handler(authedRequest(validPayload()));
+  assertEquals(res.status, 400);
+  const body = await res.json();
+  assertEquals(body.synced, false);
+  assertEquals(body.reason, "invalid_config");
+  assertEquals(body.provider, "custom_cloud");
+  assertEquals(customCloudCalls.length, 0, "config invalida nao pode chamar o CRM");
+});
+
+Deno.test("Behavior: custom_cloud com base_url ? POST no CRM proprio e synced", async () => {
+  configRows = [{ provider: "custom_cloud", enabled: true, settings: { base_url: "https://crm.exemplo.com/" } }];
+  customCloudCalls = [];
+  customCloudResponse = { id: "lead_123" };
+  const res = await handler(authedRequest(validPayload()));
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.synced, true);
+  assertEquals(body.provider, "custom_cloud");
+  assertEquals(body.crm_lead_id, "lead_123");
+  assertEquals(customCloudCalls.length, 1, "1 POST ao CRM proprio");
+  assertEquals(customCloudCalls[0].url, "https://crm.exemplo.com/api/crm/leads");
+  assertEquals(customCloudCalls[0].init?.method, "POST");
+  const sent = JSON.parse(String(customCloudCalls[0].init?.body));
+  assertEquals(sent.fields.phone, "5511999999999");
+  assertEquals(sent.fields.zapp_conversation_id, UUID);
+  assertEquals(sent.fields.agent_name, "Ana");
+});
+
+Deno.test("Behavior: custom_cloud downstream 5xx ? erro traduzido, nao crasha", async () => {
+  configRows = [{ provider: "custom_cloud", enabled: true, settings: { base_url: "https://crm.exemplo.com" } }];
+  customCloudCalls = [];
+  customCloudResponse = { error: "boom" };
   const res = await handler(authedRequest(validPayload()));
   assertEquals(res.status, 200);
   const body = await res.json();
   assertEquals(body.synced, false);
-  assertEquals(body.reason, "not_implemented");
+  assertEquals(body.reason, "error");
   assertEquals(body.provider, "custom_cloud");
 });
+
+Deno.test("Behavior: custom_cloud dry_run ? valida config sem efeito colateral", async () => {
+  configRows = [{ provider: "custom_cloud", enabled: true, settings: { base_url: "https://crm.exemplo.com" } }];
+  customCloudCalls = [];
+  const payload = validPayload();
+  (payload.entity_data as Record<string, unknown>).dry_run = true;
+  const res = await handler(authedRequest(payload));
+  assertEquals(res.status, 200);
+  const body = await res.json();
+  assertEquals(body.reason, "dry_run");
+  assertEquals(body.provider_ready, true);
+  assertEquals(customCloudCalls.length, 0, "dry_run nunca escreve");
+});
+;
